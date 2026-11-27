@@ -1,0 +1,203 @@
+import type { Diagnostic } from "@neukee/core";
+import { valid } from "semver";
+
+/**
+ * package-lock.json (T-015, docs/SPEC-SCANNER.md §2.2). The format is npm's, documented at
+ * https://docs.npmjs.com/cli/v11/configuring-npm/package-lock-json: lockfileVersion 2 and 3 keep
+ * a `packages` map from install locations (`node_modules/next`, `packages/app`) to descriptors.
+ * Never throws: anything unreadable becomes a diagnostic that doesn't echo the file's content,
+ * because scanned files are hostile (ARCHITECTURE §7). T-019 and T-020 turn packages into
+ * findings; lockfileVersion 1 has no `packages` map and no install-script flag, so it isn't read.
+ */
+
+export interface LockedPackage {
+  name: string;
+  /** Normalized by semver: no leading "v", no build metadata. */
+  version: string;
+  /** Declared by the root project or by a package folder of the repository (a workspace). */
+  direct: boolean;
+  /** The lockfile flags a preinstall, install or postinstall script: often a native build. */
+  hasInstallScript: boolean;
+}
+
+export interface NpmLockfile {
+  /** One entry per name and version, sorted by name and then version. */
+  packages: LockedPackage[];
+  diagnostics: Diagnostic[];
+}
+
+type Entry = Record<string, unknown>;
+
+/** Characters, not bytes; discovery caps bytes before the text gets here. Real lockfiles reach about 10 MiB. */
+const MAX_CHARS = 16 * 1024 * 1024;
+const MODULES = "node_modules/";
+/**
+ * A package folder deeper or longer than this isn't treated as a project. Resolving each declared
+ * dependency walks up from its folder, so the cap keeps that work linear in the file size.
+ */
+const MAX_PROJECT_SEGMENTS = 8;
+const MAX_PROJECT_CHARS = 256;
+const DECLARATIONS = [
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+] as const;
+// npm's rules for names: at most 214 characters including the scope, URL-safe characters, and
+// no leading dot or underscore. Linear: each part is one class and one star between literals.
+const NAME = /^(?:@[A-Za-z0-9~-][A-Za-z0-9._~-]*\/)?[A-Za-z0-9~-][A-Za-z0-9._~-]*$/;
+
+/** Reads the packages a package-lock.json installs. */
+export function readNpmLockfile(file: { path: string; content: string }): NpmLockfile {
+  const fail = (reason: string, hint = ""): NpmLockfile => ({
+    packages: [],
+    diagnostics: [
+      {
+        level: "warning",
+        message: `This lockfile ${reason}, so its packages weren't read.${hint}`,
+        file: file.path,
+      },
+    ],
+  });
+  if (file.content.length > MAX_CHARS) return fail("is larger than 16 MiB");
+  const text = file.content.startsWith("﻿") ? file.content.slice(1) : file.content;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return fail("isn't valid JSON (a merge conflict or a file cut short is the usual cause)");
+  }
+  if (!isRecord(parsed)) return fail("isn't a JSON object");
+  if (parsed.lockfileVersion === 1) {
+    return fail(
+      "uses lockfileVersion 1 (npm 6 and older), which the scanner doesn't read",
+      " Run npm install with npm 7 or later to write a newer lockfile.",
+    );
+  }
+  if (parsed.lockfileVersion !== 2 && parsed.lockfileVersion !== 3) {
+    return fail("has a lockfileVersion the scanner doesn't read (it reads 2 and 3)");
+  }
+  if (!isRecord(parsed.packages)) return fail("has no packages section");
+
+  let unread = 0;
+  const entries = new Map<string, Entry>();
+  for (const [key, value] of Object.entries(parsed.packages)) {
+    if (isRecord(value)) entries.set(key, value);
+    else unread++;
+  }
+  const projects = projectFolders(entries);
+  unread += projects.unread;
+  const direct = directInstalls(entries, projects.folders);
+
+  const found = new Map<string, LockedPackage>();
+  for (const [key, entry] of entries) {
+    // The root and the repository's own folders have no `node_modules/` in their location, and
+    // a link points at one of those folders: none of them is an install.
+    if (!key.includes(MODULES) || entry.link === true) continue;
+    const install = readInstall(key, entry);
+    if (install === undefined) {
+      unread++;
+      continue;
+    }
+    const identity = `${install.name}@${install.version}`;
+    const hasInstallScript = entry.hasInstallScript === true;
+    const earlier = found.get(identity);
+    if (earlier === undefined) {
+      found.set(identity, { ...install, direct: direct.has(key), hasInstallScript });
+    } else {
+      earlier.direct ||= direct.has(key);
+      earlier.hasInstallScript ||= hasInstallScript;
+    }
+  }
+
+  const diagnostics: Diagnostic[] = [];
+  if (unread > 0) {
+    diagnostics.push({
+      level: "warning",
+      message: `${unread} ${unread === 1 ? "entry" : "entries"} in this lockfile's packages section couldn't be read, so the scan may miss packages or direct dependencies. Regenerate the lockfile with npm install if it was edited by hand.`,
+      file: file.path,
+    });
+  }
+  const packages = [...found.values()].sort(
+    (a, b) => compare(a.name, b.name) || compare(a.version, b.version),
+  );
+  return { packages, diagnostics };
+}
+
+/** The name and version an entry installs, or undefined if either is missing or not valid. */
+function readInstall(key: string, entry: Entry): { name: string; version: string } | undefined {
+  const at = key.lastIndexOf(MODULES);
+  if (at > 0 && key[at - 1] !== "/") return undefined; // "xnode_modules/", not a folder name
+  const keyName = key.slice(at + MODULES.length);
+  // An alias (`"next15": "npm:next@15"`) installs under one name and records the real one.
+  const name = entry.name === undefined ? keyName : entry.name;
+  const version = typeof entry.version === "string" ? valid(entry.version) : null;
+  if (!isPackageName(keyName) || !isPackageName(name) || version === null) return undefined;
+  return { name, version };
+}
+
+function isPackageName(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 214 && NAME.test(value);
+}
+
+/**
+ * The folders whose own package.json declares dependencies: the root, and every folder of the
+ * repository that a link entry points to (npm workspaces and `file:` folders). A link to a folder
+ * outside the repository isn't one: its dependencies are the repository's transitive ones.
+ */
+function projectFolders(entries: Map<string, Entry>): { folders: string[]; unread: number } {
+  const folders = entries.has("") ? [""] : [];
+  const seen = new Set<string>();
+  let unread = 0;
+  for (const entry of entries.values()) {
+    const target = entry.link === true ? entry.resolved : undefined;
+    if (typeof target !== "string" || seen.has(target)) continue;
+    seen.add(target);
+    const inRepo =
+      target !== "" &&
+      !target.startsWith("/") &&
+      target !== ".." &&
+      !target.startsWith("../") &&
+      !target.includes("node_modules");
+    if (!inRepo || !entries.has(target)) continue;
+    if (target.length > MAX_PROJECT_CHARS || target.split("/").length > MAX_PROJECT_SEGMENTS) {
+      unread++;
+    } else {
+      folders.push(target);
+    }
+  }
+  return { folders, unread };
+}
+
+/** The keys of the installs that some project declares and Node would resolve to. */
+function directInstalls(entries: Map<string, Entry>, folders: string[]): Set<string> {
+  const direct = new Set<string>();
+  for (const folder of folders) {
+    for (const field of DECLARATIONS) {
+      const declared = entries.get(folder)?.[field];
+      if (!isRecord(declared)) continue;
+      for (const name of Object.keys(declared)) {
+        const key = nearestInstall(entries, folder, name);
+        if (key !== undefined) direct.add(key);
+      }
+    }
+  }
+  return direct;
+}
+
+/** Where Node finds `name` from `folder`: its own node_modules, then each parent folder's. */
+function nearestInstall(entries: Map<string, Entry>, folder: string, name: string) {
+  for (let dir = folder; ; dir = dir.slice(0, Math.max(dir.lastIndexOf("/"), 0))) {
+    const key = dir === "" ? `${MODULES}${name}` : `${dir}/${MODULES}${name}`;
+    if (entries.has(key)) return key;
+    if (dir === "") return undefined;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function compare(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
