@@ -64,16 +64,18 @@ describe("fixtures made by real npm install --package-lock-only", () => {
   });
 
   it("accepts a leading byte order mark", () => {
-    expect(read(`﻿${fixture("v3")}`)).toEqual({ packages: BASIC, diagnostics: [] });
+    const BOM = "\uFEFF";
+    expect(read(`${BOM}${fixture("v3")}`)).toEqual({ packages: BASIC, diagnostics: [] });
   });
 
-  it("says a v1 lockfile isn't read, and doesn't guess", () => {
+  it("says a v1 lockfile isn't read and what to do, and doesn't guess", () => {
     expect(read(fixture("v1"))).toEqual({
       packages: [],
       diagnostics: [
         {
           level: "warning",
-          message: expect.stringContaining("lockfileVersion 1"),
+          message:
+            "This lockfile uses lockfileVersion 1 (npm 6 and older), which the scanner doesn't read, so its packages weren't read. Run npm install with npm 7 or later to write a newer lockfile.",
           file: "package-lock.json",
         },
       ],
@@ -187,40 +189,92 @@ describe("direct and transitive packages", () => {
     ]);
   });
 
-  it("treats a package folder nested 8 levels deep as a project, and a 9th level as unread", () => {
-    const eight = "a/b/c/d/e/f/g/h";
-    const nine = `${eight}/i`;
-    const entries = (folder: string) => ({
+  it("looks in a parent folder's node_modules before the root's", () => {
+    const result = readPackages({
       "": {},
-      "node_modules/link": { resolved: folder, link: true },
-      [folder]: { name: "deep", version: "1.0.0", dependencies: { x: "1" } },
-      "node_modules/x": { version: "1.0.0" },
+      "node_modules/app": { resolved: "packages/app", link: true },
+      "packages/app": { name: "app", version: "1.0.0", dependencies: { z: "1" } },
+      "packages/node_modules/z": { version: "2.0.0" },
+      "node_modules/z": { version: "1.0.0" },
     });
-    expect(readPackages(entries(eight))).toEqual({
-      packages: [pkg("x", "1.0.0", { direct: true })],
-      diagnostics: [],
+    expect(result.packages).toEqual([pkg("z", "1.0.0"), pkg("z", "2.0.0", { direct: true })]);
+  });
+
+  it("takes a folder as a project only when a link entry points at it", () => {
+    // Every registry install has a `resolved`; only a link entry's `resolved` is a folder.
+    const result = readPackages({
+      "": {},
+      "node_modules/x": { version: "1.0.0", resolved: "packages/app" },
+      "packages/app": { name: "app", version: "1.0.0", dependencies: { y: "1" } },
+      "node_modules/y": { version: "1.0.0" },
     });
-    const tooDeep = readPackages(entries(nine));
-    expect(tooDeep.packages).toEqual([pkg("x", "1.0.0")]);
-    expect(tooDeep.diagnostics).toEqual([
-      {
-        level: "warning",
-        message: expect.stringContaining("1 entry"),
-        file: "package-lock.json",
+    expect(result).toEqual({ packages: [pkg("x", "1.0.0"), pkg("y", "1.0.0")], diagnostics: [] });
+  });
+
+  it.each([
+    ["an absolute path", "/abs/ext"],
+    ["the parent folder", ".."],
+    ["a location that looks like an install", "node_modules/a/b"],
+  ])("doesn't take a link to %s for a project", (_name, target) => {
+    const result = readPackages({
+      "": {},
+      "node_modules/link": { resolved: target, link: true },
+      [target]: { name: "t", version: "1.0.0", dependencies: { y: "1" } },
+      "node_modules/y": { version: "1.0.0" },
+    });
+    expect(result.packages).toEqual([pkg("y", "1.0.0")]);
+  });
+
+  describe("a package folder is a project up to 8 levels and 256 characters", () => {
+    const projectAt = (folder: string) =>
+      readPackages({
+        "": {},
+        "node_modules/link": { resolved: folder, link: true },
+        "node_modules/second-link": { resolved: folder, link: true },
+        [folder]: { name: "deep", version: "1.0.0", dependencies: { x: "1" } },
+        "node_modules/x": { version: "1.0.0" },
+      });
+    const ofLength = (length: number) => `${"a".repeat(length - 129)}/${"b".repeat(128)}`;
+    const unread = [
+      { level: "warning", message: expect.stringContaining("1 entry"), file: "package-lock.json" },
+    ];
+
+    it.each([
+      ["8 levels", "a/b/c/d/e/f/g/h"],
+      ["256 characters", ofLength(256)],
+    ])("reads a folder of %s", (_name, folder) => {
+      expect(projectAt(folder)).toEqual({
+        packages: [pkg("x", "1.0.0", { direct: true })],
+        diagnostics: [],
+      });
+    });
+
+    it.each([
+      ["9 levels", "a/b/c/d/e/f/g/h/i"],
+      ["257 characters", ofLength(257)],
+    ])(
+      "leaves a folder of %s unread, and counts it once however many links point at it",
+      (_name, folder) => {
+        expect(projectAt(folder)).toEqual({ packages: [pkg("x", "1.0.0")], diagnostics: unread });
       },
-    ]);
+    );
   });
 });
 
 describe("a lockfile that can't be read gives a diagnostic, never a crash", () => {
-  const unreadable = (content: string, phrase: string) => {
+  const unreadable = (content: string, message: string) => {
     expect(read(content)).toEqual({
       packages: [],
-      diagnostics: [
-        { level: "warning", message: expect.stringContaining(phrase), file: "package-lock.json" },
-      ],
+      diagnostics: [{ level: "warning", message, file: "package-lock.json" }],
     });
   };
+  const NOT_JSON =
+    "This lockfile isn't valid JSON (a merge conflict or a file cut short is the usual cause), so its packages weren't read.";
+  const NOT_OBJECT = "This lockfile isn't a JSON object, so its packages weren't read.";
+  const BAD_VERSION =
+    "This lockfile has a lockfileVersion the scanner doesn't read (it reads 2 and 3), so its packages weren't read.";
+  const NO_PACKAGES = "This lockfile has no packages section, so its packages weren't read.";
+  const TOO_LARGE = "This lockfile is larger than 16 MiB, so its packages weren't read.";
 
   it.each([
     ["empty", ""],
@@ -229,18 +283,18 @@ describe("a lockfile that can't be read gives a diagnostic, never a crash", () =
     ["plain text", "not a lockfile"],
     ["NUL bytes", "\0\0\0"],
   ])("%s isn't valid JSON", (_name, content) => {
-    unreadable(content, "isn't valid JSON");
+    unreadable(content, NOT_JSON);
   });
 
   it("reports a lockfile cut off anywhere as not valid JSON", () => {
     const whole = fixture("v3");
     for (const end of [1, 2, 50, 400, 1500, whole.length - 3, whole.length - 2]) {
-      unreadable(whole.slice(0, end), "isn't valid JSON");
+      unreadable(whole.slice(0, end), NOT_JSON);
     }
   });
 
   it.each(["null", "[]", "42", '"text"', "true"])("%s isn't a JSON object", (content) => {
-    unreadable(content, "isn't a JSON object");
+    unreadable(content, NOT_OBJECT);
   });
 
   it.each([
@@ -252,10 +306,7 @@ describe("a lockfile that can't be read gives a diagnostic, never a crash", () =
     ["null", null],
     ["an array", [3]],
   ])("a lockfileVersion that is %s isn't read", (_name, version) => {
-    unreadable(
-      JSON.stringify({ lockfileVersion: version, packages: { "": {} } }),
-      "lockfileVersion the scanner doesn't read",
-    );
+    unreadable(JSON.stringify({ lockfileVersion: version, packages: { "": {} } }), BAD_VERSION);
   });
 
   it.each([
@@ -265,7 +316,7 @@ describe("a lockfile that can't be read gives a diagnostic, never a crash", () =
     ["text", "packages"],
   ])("a packages section that is %s isn't read", (_name, packages) => {
     for (const lockfileVersion of [2, 3]) {
-      unreadable(JSON.stringify({ lockfileVersion, packages }), "no packages section");
+      unreadable(JSON.stringify({ lockfileVersion, packages }), NO_PACKAGES);
     }
   });
 
@@ -293,7 +344,7 @@ describe("a lockfile that can't be read gives a diagnostic, never a crash", () =
       "node_modules/@scope-only": { version: "1.0.0" },
       "node_modules/../escape": { version: "1.0.0" },
       "node_modules/new\nline": { version: "1.0.0" },
-      "node_modules/‮evil": { version: "1.0.0" },
+      "node_modules/\u202Eevil": { version: "1.0.0" },
       "node_modules/_underscore": { version: "1.0.0" },
       [`node_modules/${"a".repeat(215)}`]: { version: "1.0.0" },
       [`${secret}node_modules/boundary`]: { version: "1.0.0" },
@@ -319,6 +370,14 @@ describe("a lockfile that can't be read gives a diagnostic, never a crash", () =
     expect(result.diagnostics).toEqual([
       { level: "warning", message: expect.stringContaining("1 entry"), file: "package-lock.json" },
     ]);
+  });
+
+  it("accepts a package name of 214 characters", () => {
+    const name = "a".repeat(214);
+    expect(readPackages({ [`node_modules/${name}`]: { version: "1.0.0" } })).toEqual({
+      packages: [pkg(name, "1.0.0")],
+      diagnostics: [],
+    });
   });
 
   it("is not fooled by names that are keys of Object.prototype or __proto__", () => {
@@ -358,7 +417,7 @@ describe("a lockfile that can't be read gives a diagnostic, never a crash", () =
 
     it("doesn't read one a character longer, and says why", () => {
       const whole = fixture("v3");
-      unreadable(whole + " ".repeat(MAX - whole.length + 1), "larger than 16 MiB");
+      unreadable(whole + " ".repeat(MAX - whole.length + 1), TOO_LARGE);
     });
 
     it("reads a lockfile with 30,000 packages", () => {

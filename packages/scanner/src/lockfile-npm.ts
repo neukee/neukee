@@ -60,7 +60,7 @@ export function readNpmLockfile(file: { path: string; content: string }): NpmLoc
     ],
   });
   if (file.content.length > MAX_CHARS) return fail("is larger than 16 MiB");
-  const text = file.content.startsWith("﻿") ? file.content.slice(1) : file.content;
+  const text = file.content.startsWith("\uFEFF") ? file.content.slice(1) : file.content;
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -146,19 +146,18 @@ function isPackageName(value: unknown): value is string {
  * outside the repository isn't one: its dependencies are the repository's transitive ones.
  */
 function projectFolders(entries: Map<string, Entry>): { folders: string[]; unread: number } {
-  const folders = entries.has("") ? [""] : [];
-  const seen = new Set<string>();
+  const folders = [""]; // the root, even if its entry is missing: a lookup then finds nothing
+  const seen = new Set(folders);
   let unread = 0;
   for (const entry of entries.values()) {
     const target = entry.link === true ? entry.resolved : undefined;
     if (typeof target !== "string" || seen.has(target)) continue;
     seen.add(target);
     const inRepo =
-      target !== "" &&
       !target.startsWith("/") &&
       target !== ".." &&
       !target.startsWith("../") &&
-      !target.includes("node_modules");
+      !target.includes(MODULES); // an install-shaped key is read as an install, not as a folder
     if (!inRepo || !entries.has(target)) continue;
     if (target.length > MAX_PROJECT_CHARS || target.split("/").length > MAX_PROJECT_SEGMENTS) {
       unread++;
