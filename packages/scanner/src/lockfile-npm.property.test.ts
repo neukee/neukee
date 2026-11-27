@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { type LockedPackage, readNpmLockfile } from "./lockfile-npm.js";
+import type { LockedPackage } from "./lockfile.js";
+import { readNpmLockfile } from "./lockfile-npm.js";
 
 // Property tests (ADR-007): whatever the input, the parser returns a well-formed result and
 // never throws. fast-check prints the seed of a failing run, so a failure can be replayed.
@@ -12,8 +13,10 @@ function read(content: string) {
   return readNpmLockfile({ path: "package-lock.json", content });
 }
 
-/** A result is well formed when its packages are valid, unique and in order. */
-function expectWellFormed(result: ReturnType<typeof read>): void {
+/** Reads `content` and checks the result: its packages are valid, unique, in order and on a line of the text. */
+function expectWellFormed(content: string): void {
+  const result = read(content);
+  const lineCount = content.split("\n").length;
   let previous: LockedPackage | undefined;
   for (const p of result.packages) {
     expect(p.name.length).toBeLessThanOrEqual(214);
@@ -21,6 +24,9 @@ function expectWellFormed(result: ReturnType<typeof read>): void {
     expect(p.version).toMatch(VERSION);
     expect(typeof p.direct).toBe("boolean");
     expect(typeof p.hasInstallScript).toBe("boolean");
+    expect(Number.isInteger(p.line)).toBe(true);
+    expect(p.line).toBeGreaterThanOrEqual(1);
+    expect(p.line).toBeLessThanOrEqual(lineCount);
     if (previous !== undefined) {
       const before =
         previous.name < p.name || (previous.name === p.name && previous.version < p.version);
@@ -86,7 +92,7 @@ describe("the npm lockfile parser never throws", () => {
   it("on any text", () => {
     fc.assert(
       fc.property(fc.string({ unit: "binary", maxLength: 2000 }), (text) => {
-        expectWellFormed(read(text));
+        expectWellFormed(text);
       }),
       { numRuns: 300 },
     );
@@ -95,7 +101,7 @@ describe("the npm lockfile parser never throws", () => {
   it("on any JSON value", () => {
     fc.assert(
       fc.property(fc.jsonValue(), (value) => {
-        expectWellFormed(read(JSON.stringify(value)));
+        expectWellFormed(JSON.stringify(value));
       }),
       { numRuns: 300 },
     );
@@ -104,7 +110,7 @@ describe("the npm lockfile parser never throws", () => {
   it("on lockfiles whose fields have any shape", () => {
     fc.assert(
       fc.property(lockfile, (value) => {
-        expectWellFormed(read(JSON.stringify(value)));
+        expectWellFormed(JSON.stringify(value));
       }),
       { numRuns: 500 },
     );
@@ -117,6 +123,20 @@ describe("the npm lockfile parser never throws", () => {
         expect(read(lf.replaceAll("\n", "\r\n"))).toEqual(read(lf));
       }),
       { numRuns: 200 },
+    );
+  });
+
+  it("and points each package at a line that holds an install's key", () => {
+    fc.assert(
+      fc.property(lockfile, (value) => {
+        const text = JSON.stringify(value, null, 2);
+        const lines = text.split("\n");
+        for (const p of read(text).packages) {
+          // Keys of `packages` are the only members written four spaces in.
+          expect(lines[p.line - 1]).toMatch(/^ {4}".*node_modules\/.*": /);
+        }
+      }),
+      { numRuns: 300 },
     );
   });
 });
@@ -152,7 +172,7 @@ describe("what the parser reports about a well-formed lockfile", () => {
     "peerDependencies",
   );
 
-  it("lists every installed package once, and marks as direct exactly the ones the root declares", () => {
+  it("lists every installed package once, with its line, and marks as direct exactly the ones the root declares", () => {
     const installed = fc.uniqueArray(
       fc.record({
         name: fc.stringMatching(/^(?:@[a-z]{1,5}\/)?[a-z][a-z0-9-]{0,10}$/),
@@ -175,18 +195,20 @@ describe("what the parser reports about a well-formed lockfile", () => {
             root[p.declared] = { ...root[p.declared], [p.name]: `^${p.version}` };
           }
         }
+        const text = JSON.stringify({ lockfileVersion: 3, packages }, null, 2);
+        const lines = text.split("\n");
         const expected = list
           .map((p) => ({
             name: p.name,
             version: p.version,
             direct: p.declared !== undefined,
             hasInstallScript: p.hasInstallScript,
+            line: lines.indexOf(`    ${JSON.stringify(`node_modules/${p.name}`)}: {`) + 1,
           }))
           .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-        expect(read(JSON.stringify({ lockfileVersion: 3, packages }))).toEqual({
-          packages: expected,
-          diagnostics: [],
-        });
+        const result = { packages: expected, diagnostics: [] };
+        expect(read(text)).toEqual(result);
+        expect(read(text.replaceAll("\n", "\r\n"))).toEqual(result);
       }),
       { numRuns: 200 },
     );

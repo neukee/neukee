@@ -1,5 +1,7 @@
-import type { Diagnostic } from "@neukee/core";
+import { type Diagnostic, isRepoPath } from "@neukee/core";
 import { valid } from "semver";
+import { objectMembers, skipSpace } from "./json-text.js";
+import type { LockedPackage, LockfileRead } from "./lockfile.js";
 
 /**
  * package-lock.json (T-015, docs/SPEC-SCANNER.md §2.2). The format is npm's, documented at
@@ -9,22 +11,6 @@ import { valid } from "semver";
  * because scanned files are hostile (ARCHITECTURE §7). T-019 and T-020 turn packages into
  * findings; lockfileVersion 1 has no `packages` map and no install-script flag, so it isn't read.
  */
-
-export interface LockedPackage {
-  name: string;
-  /** Normalized by semver: no leading "v", no build metadata. */
-  version: string;
-  /** Declared by the root project or by a package folder of the repository (a workspace). */
-  direct: boolean;
-  /** The lockfile flags a preinstall, install or postinstall script: often a native build. */
-  hasInstallScript: boolean;
-}
-
-export interface NpmLockfile {
-  /** One entry per name and version, sorted by name and then version. */
-  packages: LockedPackage[];
-  diagnostics: Diagnostic[];
-}
 
 type Entry = Record<string, unknown>;
 
@@ -48,8 +34,8 @@ const DECLARATIONS = [
 const NAME = /^(?:@[A-Za-z0-9~-][A-Za-z0-9._~-]*\/)?[A-Za-z0-9~-][A-Za-z0-9._~-]*$/;
 
 /** Reads the packages a package-lock.json installs. */
-export function readNpmLockfile(file: { path: string; content: string }): NpmLockfile {
-  const fail = (reason: string, hint = ""): NpmLockfile => ({
+export function readNpmLockfile(file: { path: string; content: string }): LockfileRead {
+  const fail = (reason: string, hint = ""): LockfileRead => ({
     packages: [],
     diagnostics: [
       {
@@ -60,7 +46,8 @@ export function readNpmLockfile(file: { path: string; content: string }): NpmLoc
     ],
   });
   if (file.content.length > MAX_CHARS) return fail("is larger than 16 MiB");
-  const text = file.content.startsWith("\uFEFF") ? file.content.slice(1) : file.content;
+  // A byte order mark isn't JSON; it adds no line, so positions below don't need to know of it.
+  const text = file.content.charCodeAt(0) === 0xfeff ? file.content.slice(1) : file.content;
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -88,14 +75,17 @@ export function readNpmLockfile(file: { path: string; content: string }): NpmLoc
   const projects = projectFolders(entries);
   unread += projects.unread;
   const direct = directInstalls(entries, projects.folders);
+  const lines = keyLines(text);
 
   const found = new Map<string, LockedPackage>();
   for (const [key, entry] of entries) {
-    // The root and the repository's own folders have no `node_modules/` in their location, and
-    // a link points at one of those folders: none of them is an install.
-    if (!key.includes(MODULES) || entry.link === true) continue;
-    const install = readInstall(key, entry);
-    if (install === undefined) {
+    // The root and the repository's own folders have no `node_modules/` folder in their location,
+    // and a link points at one of those folders: none of them is an install.
+    const at = modulesAt(key);
+    if (at === -1 || entry.link === true) continue;
+    const install = readInstall(key, at, entry);
+    const line = lines.get(key);
+    if (install === undefined || line === undefined) {
       unread++;
       continue;
     }
@@ -103,10 +93,11 @@ export function readNpmLockfile(file: { path: string; content: string }): NpmLoc
     const hasInstallScript = entry.hasInstallScript === true;
     const earlier = found.get(identity);
     if (earlier === undefined) {
-      found.set(identity, { ...install, direct: direct.has(key), hasInstallScript });
+      found.set(identity, { ...install, direct: direct.has(key), hasInstallScript, line });
     } else {
       earlier.direct ||= direct.has(key);
       earlier.hasInstallScript ||= hasInstallScript;
+      earlier.line = Math.min(earlier.line, line); // the first in the file, whatever the map order
     }
   }
 
@@ -114,7 +105,7 @@ export function readNpmLockfile(file: { path: string; content: string }): NpmLoc
   if (unread > 0) {
     diagnostics.push({
       level: "warning",
-      message: `${unread} ${unread === 1 ? "entry" : "entries"} in this lockfile's packages section couldn't be read, so the scan may miss packages or direct dependencies. Regenerate the lockfile with npm install if it was edited by hand.`,
+      message: `${unread} ${unread === 1 ? "entry" : "entries"} in this lockfile's packages section use a name, version or form the scanner doesn't read, so the scan may miss packages or direct dependencies. If the lockfile was edited by hand, regenerate it with npm install.`,
       file: file.path,
     });
   }
@@ -124,11 +115,20 @@ export function readNpmLockfile(file: { path: string; content: string }): NpmLoc
   return { packages, diagnostics };
 }
 
+/** Where the last `node_modules/` folder of a location starts, if it is a whole path segment; else -1. */
+function modulesAt(location: string): number {
+  const inside = location.lastIndexOf(`/${MODULES}`);
+  if (inside !== -1) return inside + 1;
+  return location.startsWith(MODULES) ? 0 : -1;
+}
+
 /** The name and version an entry installs, or undefined if either is missing or not valid. */
-function readInstall(key: string, entry: Entry): { name: string; version: string } | undefined {
-  const at = key.lastIndexOf(MODULES);
-  if (at > 0 && key[at - 1] !== "/") return undefined; // "xnode_modules/", not a folder name
-  const keyName = key.slice(at + MODULES.length);
+function readInstall(
+  key: string,
+  modulesStart: number,
+  entry: Entry,
+): { name: string; version: string } | undefined {
+  const keyName = key.slice(modulesStart + MODULES.length);
   // An alias (`"next15": "npm:next@15"`) installs under one name and records the real one.
   const name = entry.name === undefined ? keyName : entry.name;
   const version = typeof entry.version === "string" ? valid(entry.version) : null;
@@ -138,6 +138,30 @@ function readInstall(key: string, entry: Entry): { name: string; version: string
 
 function isPackageName(value: unknown): value is string {
   return typeof value === "string" && value.length <= 214 && NAME.test(value);
+}
+
+/**
+ * The line of each key of the top-level `packages` object, found in the text itself. The last of
+ * duplicate keys wins, as in JSON.parse. Lines count "\n" only, so CRLF files read the same.
+ */
+function keyLines(text: string): Map<string, number> {
+  let packages: number | undefined;
+  for (const member of objectMembers(text, skipSpace(text, 0))) {
+    if (member.key === "packages") packages = member.value;
+  }
+  const lines = new Map<string, number>();
+  if (packages === undefined) return lines; // unreachable once `packages` has been parsed
+  let line = 1;
+  // Each search resumes after the last line end it found, so even a one-line file costs one pass.
+  let lineEnd = text.indexOf("\n");
+  for (const member of objectMembers(text, packages)) {
+    while (lineEnd !== -1 && lineEnd < member.keyOffset) {
+      line++;
+      lineEnd = text.indexOf("\n", lineEnd + 1);
+    }
+    lines.set(member.key, line);
+  }
+  return lines;
 }
 
 /**
@@ -153,11 +177,8 @@ function projectFolders(entries: Map<string, Entry>): { folders: string[]; unrea
     const target = entry.link === true ? entry.resolved : undefined;
     if (typeof target !== "string" || seen.has(target)) continue;
     seen.add(target);
-    const inRepo =
-      !target.startsWith("/") &&
-      target !== ".." &&
-      !target.startsWith("../") &&
-      !target.includes(MODULES); // an install-shaped key is read as an install, not as a folder
+    // `isRepoPath` refuses absolute and drive paths, backslashes and any `.` or `..` segment.
+    const inRepo = isRepoPath(target) && modulesAt(target) === -1;
     if (!inRepo || !entries.has(target)) continue;
     if (target.length > MAX_PROJECT_CHARS || target.split("/").length > MAX_PROJECT_SEGMENTS) {
       unread++;
@@ -176,6 +197,7 @@ function directInstalls(entries: Map<string, Entry>, folders: string[]): Set<str
       const declared = entries.get(folder)?.[field];
       if (!isRecord(declared)) continue;
       for (const name of Object.keys(declared)) {
+        if (!isPackageName(name)) continue; // a name npm refuses can't be an install's name
         const key = nearestInstall(entries, folder, name);
         if (key !== undefined) direct.add(key);
       }

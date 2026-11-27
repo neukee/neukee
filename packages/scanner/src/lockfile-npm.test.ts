@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { type LockedPackage, readNpmLockfile } from "./lockfile-npm.js";
+import type { LockedPackage } from "./lockfile.js";
+import { readNpmLockfile } from "./lockfile-npm.js";
 
 const fixtures = new URL("../../../fixtures/lockfiles/npm/", import.meta.url);
 
@@ -15,9 +16,15 @@ function read(content: string) {
 function pkg(
   name: string,
   version: string,
-  flags: Partial<Pick<LockedPackage, "direct" | "hasInstallScript">> = {},
+  flags: Partial<Pick<LockedPackage, "direct" | "hasInstallScript" | "line">> = {},
 ): LockedPackage {
-  return { name, version, direct: false, hasInstallScript: false, ...flags };
+  // Most tests write the lockfile on one line (JSON.stringify), where every line is 1.
+  return { name, version, direct: false, hasInstallScript: false, line: 1, ...flags };
+}
+
+/** The 1-based line of the first line of `text` that contains `needle`. */
+function lineOf(text: string, needle: string): number {
+  return text.split("\n").findIndex((line) => line.includes(needle)) + 1;
 }
 
 /** The packages map of a lockfile, written as JSON the way npm writes it. */
@@ -29,17 +36,44 @@ function readPackages(packages: Record<string, unknown>) {
   return read(lock(packages));
 }
 
-/** What `npm install --package-lock-only` produced for the package.json next to each fixture. */
-const BASIC: LockedPackage[] = [
-  pkg("bufferutil", "4.0.8", { direct: true, hasInstallScript: true }),
-  pkg("debug", "2.6.9", { direct: true }),
-  pkg("lru-cache", "6.0.0"),
-  pkg("ms", "2.0.0"), // nested under debug: a second version of ms
-  pkg("ms", "2.1.3", { direct: true }),
-  pkg("node-gyp-build", "4.8.4"),
-  pkg("semver", "7.6.0", { direct: true }),
-  pkg("yallist", "4.0.0"),
-];
+/**
+ * What `npm install --package-lock-only` produced for the package.json next to each fixture. The
+ * lines are where grep finds each entry's key in the fixture file.
+ */
+function basic(lines: Record<string, number>): LockedPackage[] {
+  const at = (name: string) => lines[name] ?? 0;
+  return [
+    pkg("bufferutil", "4.0.8", { direct: true, hasInstallScript: true, line: at("bufferutil") }),
+    pkg("debug", "2.6.9", { direct: true, line: at("debug") }),
+    pkg("lru-cache", "6.0.0", { line: at("lru-cache") }),
+    pkg("ms", "2.0.0", { line: at("debug/ms") }), // nested under debug: a second version of ms
+    pkg("ms", "2.1.3", { direct: true, line: at("ms") }),
+    pkg("node-gyp-build", "4.8.4", { line: at("node-gyp-build") }),
+    pkg("semver", "7.6.0", { direct: true, line: at("semver") }),
+    pkg("yallist", "4.0.0", { line: at("yallist") }),
+  ];
+}
+// v2, v3 and crlf have the same lines; the workspaces file has two more entries before them.
+const BASIC = basic({
+  bufferutil: 19,
+  debug: 32,
+  "debug/ms": 41,
+  "lru-cache": 47,
+  ms: 60,
+  "node-gyp-build": 66,
+  semver: 77,
+  yallist: 93,
+});
+const WORKSPACES = basic({
+  bufferutil: 25,
+  debug: 38,
+  "debug/ms": 47,
+  "lru-cache": 53,
+  ms: 66,
+  "node-gyp-build": 72,
+  semver: 83,
+  yallist: 99,
+});
 
 describe("fixtures made by real npm install --package-lock-only", () => {
   it("reads a v3 lockfile exactly", () => {
@@ -52,7 +86,7 @@ describe("fixtures made by real npm install --package-lock-only", () => {
 
   it("reads workspaces: dependencies of a workspace package are direct, its links are not packages", () => {
     // bufferutil and ms come from packages/lib, debug from packages/app, semver from the root.
-    expect(read(fixture("workspaces"))).toEqual({ packages: BASIC, diagnostics: [] });
+    expect(read(fixture("workspaces"))).toEqual({ packages: WORKSPACES, diagnostics: [] });
   });
 
   it("accepts CRLF line endings", () => {
@@ -80,6 +114,95 @@ describe("fixtures made by real npm install --package-lock-only", () => {
         },
       ],
     });
+  });
+});
+
+describe("the line of each package", () => {
+  it.each(["v2", "v3", "workspaces", "crlf"])("is its entry's key in the %s fixture", (name) => {
+    const content = fixture(name);
+    const lines = content.split("\n");
+    const { packages } = read(content);
+    expect(packages).toHaveLength(8);
+    for (const p of packages) {
+      const escaped = p.name.replaceAll(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
+      const key = new RegExp(`^\\s*"(?:[^"]*/)?node_modules/${escaped}": \\{\\r?$`);
+      expect(lines[p.line - 1]).toMatch(key);
+    }
+  });
+
+  it("is 1 for every package of a lockfile written on one line", () => {
+    const oneLine = JSON.stringify(JSON.parse(fixture("v3")));
+    expect(read(oneLine).packages.map((p) => p.line)).toEqual(Array(8).fill(1));
+  });
+
+  it("is the first entry in the file when a name and version is installed twice", () => {
+    const written = (keys: string[]) =>
+      JSON.stringify(
+        {
+          lockfileVersion: 3,
+          packages: {
+            "": { dependencies: { x: "1" } },
+            ...Object.fromEntries(keys.map((key) => [key, { version: "1.0.0" }])),
+          },
+        },
+        null,
+        2,
+      );
+    for (const keys of [
+      ["node_modules/a/node_modules/x", "node_modules/x"],
+      ["node_modules/x", "node_modules/a/node_modules/x"],
+    ]) {
+      const text = written(keys);
+      const line = lineOf(text, `"${keys[0]}"`);
+      expect(read(text).packages).toEqual([pkg("x", "1.0.0", { direct: true, line })]);
+    }
+  });
+
+  it("is the line of the last of duplicate keys, the one JSON.parse keeps", () => {
+    const text = [
+      "{",
+      '  "lockfileVersion": 3,',
+      '  "packages": {',
+      '    "node_modules/x": { "version": "1.0.0" },',
+      '    "node_modules/y": { "version": "1.0.0" },',
+      '    "node_modules/x": { "version": "2.0.0" }',
+      "  }",
+      "}",
+    ].join("\n");
+    expect(read(text).packages).toEqual([
+      pkg("x", "2.0.0", { line: 6 }),
+      pkg("y", "1.0.0", { line: 5 }),
+    ]);
+  });
+
+  it("reads the last of duplicate packages sections", () => {
+    const text = [
+      '{"lockfileVersion": 3,',
+      ' "packages": {"node_modules/a": {"version": "1.0.0"}},',
+      ' "packages": {',
+      '  "node_modules/b": {"version": "1.0.0"}',
+      " }",
+      "}",
+    ].join("\n");
+    expect(read(text)).toEqual({ packages: [pkg("b", "1.0.0", { line: 4 })], diagnostics: [] });
+  });
+
+  it("is not thrown off by braces, quotes, escapes and odd keys before it", () => {
+    const lone = String.fromCharCode(0xd800);
+    const text = JSON.stringify(
+      {
+        lockfileVersion: 3,
+        packages: {
+          [`odd " } ] \\ ${lone} key`]: { text: '} { ] [ " \\" \\\\', list: [{ a: "}" }, "]"] },
+          "node_modules/good": { version: "1.0.0" },
+        },
+      },
+      null,
+      2,
+    );
+    expect(read(text).packages).toEqual([
+      pkg("good", "1.0.0", { line: lineOf(text, '"node_modules/good"') }),
+    ]);
   });
 });
 
@@ -214,6 +337,9 @@ describe("direct and transitive packages", () => {
   it.each([
     ["an absolute path", "/abs/ext"],
     ["the parent folder", ".."],
+    ["a Windows path on another drive", "D:/work/ext"],
+    ["a path with a backslash", "..\\ext"],
+    ["a path that climbs out of the repository", "packages/../../ext"],
     ["a location that looks like an install", "node_modules/a/b"],
   ])("doesn't take a link to %s for a project", (_name, target) => {
     const result = readPackages({
@@ -223,6 +349,36 @@ describe("direct and transitive packages", () => {
       "node_modules/y": { version: "1.0.0" },
     });
     expect(result.packages).toEqual([pkg("y", "1.0.0")]);
+  });
+
+  it("walks up one folder at a time, not one character at a time", () => {
+    const result = readPackages({
+      "": {},
+      "node_modules/app": { resolved: "packages/app", link: true },
+      "packages/app": { name: "app", version: "1.0.0", dependencies: { z: "1" } },
+      "package/node_modules/z": { version: "3.0.0" }, // a decoy: "packages" with its last letter cut
+      "node_modules/z": { version: "1.0.0" },
+    });
+    expect(result.packages).toEqual([pkg("z", "1.0.0", { direct: true }), pkg("z", "3.0.0")]);
+  });
+
+  it("takes a folder whose name only contains node_modules for a project", () => {
+    const folder = "tools/my_node_modules/w";
+    const result = readPackages({
+      "": {},
+      "node_modules/w": { resolved: folder, link: true },
+      [folder]: { name: "w", version: "1.0.0", dependencies: { y: "1" } },
+      "node_modules/y": { version: "1.0.0" },
+    });
+    expect(result).toEqual({ packages: [pkg("y", "1.0.0", { direct: true })], diagnostics: [] });
+  });
+
+  it("doesn't let a declared name npm refuses reach a nested install", () => {
+    const result = readPackages({
+      "": { dependencies: { "debug/node_modules/ms": "1" } },
+      "node_modules/debug/node_modules/ms": { version: "2.0.0" },
+    });
+    expect(result.packages).toEqual([pkg("ms", "2.0.0")]);
   });
 
   describe("a package folder is a project up to 8 levels and 256 characters", () => {
@@ -358,7 +514,7 @@ describe("a lockfile that can't be read gives a diagnostic, never a crash", () =
     expect(result.diagnostics).toEqual([
       {
         level: "warning",
-        message: expect.stringContaining("19 entries"),
+        message: expect.stringContaining("18 entries"),
         file: "package-lock.json",
       },
     ]);
@@ -367,6 +523,22 @@ describe("a lockfile that can't be read gives a diagnostic, never a crash", () =
 
   it("counts a single unreadable entry in the singular", () => {
     const result = readPackages({ "node_modules/a": {}, "node_modules/b": { version: "1.0.0" } });
+    expect(result.diagnostics).toEqual([
+      { level: "warning", message: expect.stringContaining("1 entry"), file: "package-lock.json" },
+    ]);
+  });
+
+  it("counts a git dependency whose package.json has no version, as npm 11 writes it", () => {
+    // npm records only `resolved` for it, so there is no version to report.
+    const result = readPackages({
+      "": { dependencies: { gitdep: "git+ssh://git@example.com/org/gitdep.git", a: "1" } },
+      "node_modules/gitdep": {
+        resolved:
+          "git+ssh://git@example.com/org/gitdep.git#960ffedccf4c17540d55f00d727891786851e854",
+      },
+      "node_modules/a": { version: "1.0.0" },
+    });
+    expect(result.packages).toEqual([pkg("a", "1.0.0", { direct: true })]);
     expect(result.diagnostics).toEqual([
       { level: "warning", message: expect.stringContaining("1 entry"), file: "package-lock.json" },
     ]);
@@ -432,8 +604,21 @@ describe("a lockfile that can't be read gives a diagnostic, never a crash", () =
       ]);
     }, 20_000);
 
-    it("looks up 100,000 declared dependencies from the deepest allowed folder without slowing down", () => {
-      const folder = "a/b/c/d/e/f/g/h";
+    it("finds the line of each of 30,000 packages written three lines apiece", () => {
+      const packages: Record<string, unknown> = {};
+      for (let i = 0; i < 30_000; i++) packages[`node_modules/pkg-${i}`] = { version: "1.0.0" };
+      const result = read(JSON.stringify({ lockfileVersion: 3, packages }, null, 2));
+      const lines = new Map(result.packages.map((p) => [p.name, p.line]));
+      // Line 1 is "{", line 2 the lockfileVersion, line 3 opens packages; each entry takes three.
+      expect(lines.size).toBe(30_000);
+      expect(lines.get("pkg-0")).toBe(4);
+      expect(lines.get("pkg-12345")).toBe(4 + 3 * 12_345);
+      expect(lines.get("pkg-29999")).toBe(4 + 3 * 29_999);
+    }, 20_000);
+
+    it("looks up 100,000 declared dependencies from the longest allowed folder without slowing down", () => {
+      // 8 levels and 255 characters: every lookup walks the whole way up, through long keys.
+      const folder = Array.from({ length: 8 }, () => "a".repeat(31)).join("/");
       const dependencies: Record<string, string> = {};
       for (let i = 0; i < 100_000; i++) dependencies[`missing-${i}`] = "1";
       const result = readPackages({
@@ -443,6 +628,6 @@ describe("a lockfile that can't be read gives a diagnostic, never a crash", () =
         "node_modules/present": { version: "1.0.0" },
       });
       expect(result).toEqual({ packages: [pkg("present", "1.0.0")], diagnostics: [] });
-    }, 20_000);
+    }, 10_000);
   });
 });

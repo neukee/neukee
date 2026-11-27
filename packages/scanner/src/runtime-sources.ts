@@ -1,4 +1,5 @@
 import type { Diagnostic, Location } from "@neukee/core";
+import { objectMembers, skipSpace } from "./json-text.js";
 
 /**
  * Runtime sources (T-010, docs/SPEC-SCANNER.md §2.1): every place a repository declares which
@@ -229,58 +230,6 @@ function locate(text: string, outer: string, inner: string): number | undefined 
     }
   }
   return found;
-}
-
-/** Each member of the object opening at `open`: its decoded key and where its value starts. */
-function* objectMembers(text: string, open: number): Generator<{ key: string; value: number }> {
-  if (text[open] !== "{") return;
-  let i = skipSpace(text, open + 1);
-  while (text[i] === '"') {
-    const end = stringEnd(text, i);
-    const key: unknown = JSON.parse(text.slice(i, end));
-    i = skipSpace(text, end) + 1; // past ':'
-    const value = skipSpace(text, i);
-    if (typeof key === "string") yield { key, value };
-    i = skipSpace(text, valueEnd(text, value));
-    if (text[i] === ",") i = skipSpace(text, i + 1);
-  }
-}
-
-function skipSpace(text: string, from: number): number {
-  let i = from;
-  while (i < text.length && " \t\n\r".includes(text.charAt(i))) i++;
-  return i;
-}
-
-function stringEnd(text: string, open: number): number {
-  let i = open + 1;
-  while (i < text.length && text[i] !== '"') i += text[i] === "\\" ? 2 : 1;
-  return i + 1;
-}
-
-/** The end of the value starting at `start`: a string, a nested object or array, or a literal. */
-function valueEnd(text: string, start: number): number {
-  const first = text[start];
-  if (first === '"') return stringEnd(text, start);
-  if (first !== "{" && first !== "[") {
-    let i = start;
-    while (i < text.length && !",}] \t\n\r".includes(text.charAt(i))) i++;
-    return i;
-  }
-  let depth = 0;
-  let i = start;
-  while (i < text.length) {
-    const char = text[i];
-    if (char === '"') {
-      i = stringEnd(text, i);
-      continue;
-    }
-    if (char === "{" || char === "[") depth++;
-    else if (char === "}" || char === "]") depth--;
-    i++;
-    if (depth === 0) return i;
-  }
-  return i;
 }
 
 /** 1-based line and column (UTF-16 code units, ARCHITECTURE §5) of an offset. */
