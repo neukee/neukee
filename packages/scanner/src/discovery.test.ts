@@ -332,7 +332,7 @@ describe("file discovery", () => {
       expect(diagnosticsOf(events)).toContainEqual({
         level: "warning",
         message:
-          "Line 1 of this .gitignore is a negation that was not applied, so no .gitignore rule applies here or below.",
+          "Line 1 of this .gitignore is a negation that was not applied, so neither its rules nor those of parent folders apply here or below (a .gitignore further down still applies its own).",
         file: "src/.gitignore",
       });
     },
@@ -351,11 +351,45 @@ describe("file discovery", () => {
 
   it("names the first dropped negation, whatever dropped lines come before it", () => {
     const root = copyFixture();
-    writeFileSync(join(root, ".gitignore"), "*.js\n[[:digit:]].txt\n!*[[:digit:]].js\n");
+    writeFileSync(join(root, ".gitignore"), "*.js\n[[:digit:]].txt\n!*[[:digit:]].js\n!a[\n");
     const messages = diagnosticsOf(Array.from(discoverFiles(root))).map((d) => d.message);
     expect(messages).toContain(
-      "Line 3 of this .gitignore is a negation that was not applied, so no .gitignore rule applies here or below.",
+      "Line 3 of this .gitignore is a negation that was not applied, so neither its rules nor those of parent folders apply here or below (a .gitignore further down still applies its own).",
     );
+  });
+
+  it("lets a .gitignore further down apply its own rules below a dropped negation", () => {
+    const root = copyFixture();
+    writeFileSync(join(root, ".gitignore"), "*.js\n!*[[:digit:]].js\n");
+    mkdirSync(join(root, "a"));
+    writeFileSync(join(root, "a/.gitignore"), "*.md\n");
+    writeFileSync(join(root, "a/m.md"), "ignored by the nested file");
+    writeFileSync(join(root, "a/kept.js"), "no rule applies to it any more");
+    const files = paths(Array.from(discoverFiles(root)));
+    expect(files).not.toContain("a/m.md");
+    expect(files).toContain("a/kept.js");
+  });
+
+  it("reads a Windows .gitignore (byte order mark, CRLF) with a dropped negation the same way", () => {
+    const root = copyFixture();
+    writeFileSync(join(root, ".gitignore"), "\uFEFF*.js\r\n!*[[:digit:]].js\r\n");
+    writeFileSync(join(root, "1.js"), "might be re-included");
+    const events = Array.from(discoverFiles(root));
+    expect(paths(events)).toContain("1.js");
+    expect(diagnosticsOf(events).map((d) => d.message)).toContainEqual(
+      expect.stringContaining("Line 2 of this .gitignore is a negation"),
+    );
+  });
+
+  // `!` and `!/` hold no pattern: they are no rule and no dropped line, and git matches nothing
+  // for them either, so nothing fails open.
+  it.each(["!", "!/", "!//"])("does not fail open for the empty negation %j", (line) => {
+    const root = copyFixture();
+    writeFileSync(join(root, ".gitignore"), `*.js\n${line}\n`);
+    writeFileSync(join(root, "dropped.js"), "ignored by the root rule");
+    const events = Array.from(discoverFiles(root));
+    expect(paths(events)).not.toContain("dropped.js");
+    expect(diagnosticsOf(events)).toEqual([]);
   });
 
   it("changes nothing for a dropped line that is not a negation", () => {
