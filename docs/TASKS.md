@@ -167,13 +167,22 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-033c · Catalog wording: `engines.node` selects the runtime on deployment platforms
 
-- Status: in-progress
+- Status: in-progress (PR #25, in review)
 - Depends on: T-033b
 - Human review: no
 - Why (Sreeram, 2026-11-27): the 2026-11-26 wording rule ("`engines.node` may only be described as allowing or excluding versions", `catalog/README.md`) followed npm's docs, which are right about npm but incomplete. Hosting platforms read `engines.node` to choose the runtime. Sources, fetched and read on 2026-11-27 (also in `docs/research/engines-node-selects-runtime.md` on the `research/answer-key` branch, written by Claude in the chat): Vercel, https://vercel.com/docs/functions/runtimes/node-js/node-js-versions ("You can define the major Node.js version in the `engines#node` section of the `package.json` to override the one you have selected in the Project Settings"; its table maps `>=22.0.0` to "latest 26.x version"); Heroku, https://devcenter.heroku.com/articles/nodejs-support ("To specify the version of Node.js to use on Heroku, use the `engines` section of `package.json`"; without it "Node.js 26.x is used automatically"); DigitalOcean App Platform, https://docs.digitalocean.com/products/app-platform/languages-frameworks/nodejs/ ("App Platform uses Node.js 22.x by default if you do not specify a Node.js version in the `engines` section").
 - Build: change the wording rule in `catalog/README.md` to: npm treats `engines.node` as advisory unless `engine-strict` is set, but on Vercel, Heroku and DigitalOcean App Platform it selects the Node.js version for builds and deployments, so entries may say so for those platforms, citing their docs. Update the messages and header comments of `below-target.yaml` and `sources-disagree.yaml` to match (a pin selects the runtime for tools that read it; a range selects it on those platforms and is otherwise advisory). New ADR (023) that supersedes the 2026-11-26 rule. Text only; no code, fixture or schema change beyond the goldens that embed the catalog prose.
 - Not in this task (candidate post-launch rules, logged in REVIEW-QUEUE): a wide `engines.node` range with no upper bound on such a platform; `.nvmrc` present, `engines.node` absent and a platform detected.
 - Done when: the catalog text agrees with the three sources; the ADR is recorded; Sonnet review.
+
+### T-033d · Mutation run: the CLI test that calls `process.chdir`
+
+- Status: todo
+- Depends on: T-033
+- Human review: no
+- Why (session 2's finding, recorded 2026-11-29): the one test that calls `process.chdir` (`packages/cli/src/run.test.ts`, "scans the folder it is run in when no path is given") can't run in a worker thread, where Node doesn't allow `chdir`. Vitest runs it in a forked process, so `pnpm test` passes, but Stryker's vitest runner fails on it, which breaks the nightly mutation run and the incremental runs on pull requests.
+- Build: test the no-path case without `chdir`: run the built CLI in a child process with `cwd` set to the fixture (the e2e file already builds it), and drop the `process.chdir` test from `run.test.ts`; or, if the child process shows the same behavior, keep a unit test of `run()` that doesn't need the working folder to change. Check with `pnpm mutation` on `packages/cli` (the full run is slow: one file is enough).
+- Done when: `pnpm mutation` gets past its initial test run on the CLI package, and the no-path case is still tested (a test fails if `scan` stops defaulting to `.`).
 
 ## Phase 1 — Detectors
 
@@ -212,6 +221,23 @@ Guardrails (Sreeram, 2026-11-23):
 - Human review: no
 - Build: v2/v3 `packages` map → resolved versions, direct vs transitive, `hasInstallScript`. Add `fast-check` (ADR-007) and property-based tests: the parser never throws on arbitrary input.
 - Done when: fixtures from real `npm install` output (small) parse exactly; a corrupt lockfile gives a diagnostic, not a crash; lockfile parsers accept CRLF input; a CRLF fixture lives under `fixtures/**/crlf/` (`.gitattributes` keeps those files byte-exact).
+
+
+### T-015b · Discovery: known lockfiles up to 16 MiB
+
+- Status: todo
+- Depends on: T-015
+- Human review: no
+- Build: foundational (Opus), hostile-input sizes (Sreeram, from session 2's T-015 notes, 2026-11-29). Discovery caps every file at 1 MiB (ARCHITECTURE §4), but real lockfiles are larger and T-015's parser accepts up to 16 MiB. Let the known lockfile names (`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`) through up to 16 MiB, matching the parser's cap; every other file keeps 1 MiB. The name is matched on the file's own name, never on its path or content.
+- Done when: a 2 MiB `package-lock.json` is read in full and a 2 MiB file of any other name is skipped with the usual diagnostic; a lockfile over 16 MiB is skipped with a diagnostic; a folder called `package-lock.json` or a symlink with that name behaves as before; ARCHITECTURE §4 and the limits in SPEC-SCANNER say so; an ADR line records the second cap.
+
+### T-015c · Guard test: no bidi or zero-width characters in any source file
+
+- Status: todo
+- Depends on: none
+- Human review: no
+- Build: a test that fails when any tracked text file (`git ls-files`: source, tests, YAML, JSON, Markdown, fixtures that aren't deliberately hostile) contains a bidirectional control (U+202A to U+202E, U+2066 to U+2069, U+200E, U+200F, U+061C), a zero-width or invisible character (U+200B to U+200D, U+2060, U+FEFF outside a file's first position, the other default-ignorable code points) or a lone surrogate: the "Trojan Source" attack (Sreeram, from session 2's notes, 2026-11-29). Session 2 found that Biome and the file tool turn `\u` escapes into literal invisible characters, so tests that need such characters build them from code points (as `render.test.ts` does).
+- Done when: the test passes on the repository and fails on a temp file holding each class; a short list of deliberate exceptions (a fixture that must contain one) is explicit and each entry says why; the failure message names the file, line and code point.
 
 ### T-016 · Lockfile: pnpm-lock.yaml
 
