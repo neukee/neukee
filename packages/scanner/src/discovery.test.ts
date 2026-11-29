@@ -358,6 +358,34 @@ describe("file discovery", () => {
     );
   });
 
+  // Git reads `!1.js<NUL>junk` as `!1.js` and re-includes 1.js; the scanner drops the line.
+  it("fails open for a negation with a NUL byte, and names it", () => {
+    const root = copyFixture();
+    writeFileSync(join(root, ".gitignore"), "*.js\n");
+    mkdirSync(join(root, "src"));
+    writeFileSync(join(root, "src/.gitignore"), "!1.js\u0000junk\n");
+    writeFileSync(join(root, "src/1.js"), "git would re-include it");
+    writeFileSync(join(root, "dropped.js"), "still ignored by the root rule");
+    const events = Array.from(discoverFiles(root));
+    expect(paths(events)).toContain("src/1.js");
+    expect(paths(events)).not.toContain("dropped.js");
+    expect(diagnosticsOf(events).map((d) => d.message)).toEqual([
+      "Line 1 of this .gitignore was not applied: it contains a NUL byte, which git reads as the end of the rule.",
+      "Line 1 of this .gitignore is a negation that was not applied, so neither its rules nor those of parent folders apply here or below (a .gitignore further down still applies its own).",
+    ]);
+  });
+
+  it("only drops a non-negation rule with a NUL byte: the other rules still apply", () => {
+    const root = copyFixture();
+    writeFileSync(join(root, ".gitignore"), "*.js\n*.md\u0000junk\n");
+    writeFileSync(join(root, "dropped.js"), "ignored by the root rule");
+    writeFileSync(join(root, "kept.md"), "its rule was dropped (fail open)");
+    const events = Array.from(discoverFiles(root));
+    expect(paths(events)).not.toContain("dropped.js");
+    expect(paths(events)).toContain("kept.md");
+    expect(diagnosticsOf(events).some((d) => d.message.includes("is a negation"))).toBe(false);
+  });
+
   it("lets a .gitignore further down apply its own rules below a dropped negation", () => {
     const root = copyFixture();
     writeFileSync(join(root, ".gitignore"), "*.js\n!*[[:digit:]].js\n");

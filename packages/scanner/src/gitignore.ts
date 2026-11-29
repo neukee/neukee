@@ -100,6 +100,16 @@ export function parseIgnoreFile(text: string): { rules: IgnoreRule[]; problems: 
     // A leading `\\!` is a literal !, and a space before it is part of the pattern: only a first
     // character `!` makes a negation.
     const negation = line.startsWith("!") ? ({ negation: true } as const) : {};
+    // Git reads a rule only up to its first NUL byte. What it would match can't be told from the
+    // rule as written, so the line is dropped (a negation of this kind fails open, like any other).
+    if (line.includes("\0")) {
+      problems.push({
+        line: index + 1,
+        reason: "contains a NUL byte, which git reads as the end of the rule",
+        ...negation,
+      });
+      return;
+    }
     if (encoder.encode(line).length > MAX_RULE_BYTES) {
       problems.push({
         line: index + 1,
