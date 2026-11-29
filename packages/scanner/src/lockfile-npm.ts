@@ -1,7 +1,7 @@
 import { type Diagnostic, isRepoPath } from "@neukee/core";
 import { valid } from "semver";
-import { objectMembers, skipSpace } from "./json-text.js";
 import type { LockedPackage, LockfileRead } from "./lockfile.js";
+import { objectMembers, skipSpace } from "./runtime-sources.js";
 
 /**
  * package-lock.json (T-015, docs/SPEC-SCANNER.md §2.2). The format is npm's, documented at
@@ -97,7 +97,8 @@ export function readNpmLockfile(file: { path: string; content: string }): Lockfi
     } else {
       earlier.direct ||= direct.has(key);
       earlier.hasInstallScript ||= hasInstallScript;
-      earlier.line = Math.min(earlier.line, line); // the first in the file, whatever the map order
+      // A duplicate key keeps its first place in the map but its last line, so the map order isn't file order.
+      earlier.line = Math.min(earlier.line, line);
     }
   }
 

@@ -2,7 +2,9 @@ import type { Diagnostic } from "@neukee/core";
 
 /**
  * What every lockfile reader returns (T-015 for npm, T-016 for pnpm), so that framework detection
- * (T-019) and the native-addon detector (T-020) don't care which package manager wrote the file.
+ * (T-019) and the native-addon detector (T-020) read one shape. `hasInstallScript: false` can't
+ * say "this format records no install-script flag" (npm lockfileVersion 1, perhaps pnpm 9):
+ * T-016 and T-020 add that signal when they need it, as T-020's "Done when" asks for a diagnostic.
  */
 
 export interface LockedPackage {

@@ -158,6 +158,62 @@ describe("the line of each package", () => {
     }
   });
 
+  it("is the first install in the file even when a duplicate key keeps its first place in the map", () => {
+    // `node_modules/x` appears at line 4 and again at line 6: JSON.parse keeps one entry, first in
+    // map order, with the last value. Another install of the same name and version sits between.
+    const text = [
+      "{",
+      '  "lockfileVersion": 3,',
+      '  "packages": {',
+      '    "node_modules/x": { "version": "1.0.0" },',
+      '    "node_modules/a/node_modules/x": { "version": "1.0.0" },',
+      '    "node_modules/x": { "version": "1.0.0" }',
+      "  }",
+      "}",
+    ].join("\n");
+    expect(read(text).packages).toEqual([pkg("x", "1.0.0", { line: 5 })]);
+  });
+
+  it("reads JSON with tabs and CRLF between every token", () => {
+    const tokens = [
+      "{",
+      '"lockfileVersion"',
+      ":",
+      "3",
+      ",",
+      '"packages"',
+      ":",
+      "{",
+      '"node_modules/a"',
+      ":",
+      "{",
+      '"version"',
+      ":",
+      '"1.0.0"',
+      ",",
+      '"hasInstallScript"',
+      ":",
+      "true",
+      "}",
+      "}",
+      "}",
+    ];
+    const gaps = ["\t", "\r\n", " \r\n\t"];
+    const text = tokens.map((token, i) => token + gaps[i % gaps.length]).join("");
+    const line = text.slice(0, text.indexOf('"node_modules/a"')).split("\n").length;
+    expect(read(text)).toEqual({
+      packages: [pkg("a", "1.0.0", { hasInstallScript: true, line })],
+      diagnostics: [],
+    });
+  });
+
+  it("reads a lockfile indented with tabs, as npm keeps the indent of package.json", () => {
+    // Re-indenting changes no line breaks, so the lines are the v3 fixture's.
+    const tabs = JSON.stringify(JSON.parse(fixture("v3")), null, "\t");
+    expect(tabs).toContain("\n\t\t");
+    expect(read(tabs)).toEqual({ packages: BASIC, diagnostics: [] });
+  });
+
   it("is the line of the last of duplicate keys, the one JSON.parse keeps", () => {
     const text = [
       "{",
