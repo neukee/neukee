@@ -1,17 +1,26 @@
 import { execFileSync } from "node:child_process";
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 /**
  * "Trojan Source" guard (T-015c). A bidirectional control or an invisible character in a source
  * file can make code read differently from what it does, or hide text from a reviewer. No tracked
- * text file may contain one, and none may be invalid UTF-8 (a lone surrogate included). Anything
- * a file really needs goes in EXCEPTIONS below, with the reason. Tests that need such characters
- * build them from code points (String.fromCodePoint): Biome and the file tools turn `\u` escapes
- * into literal characters, which this test would then flag.
+ * text file may contain one, none may be invalid UTF-8 (a lone surrogate included), and no tracked
+ * file name may hold one or a control character. Anything a file really needs goes in EXCEPTIONS
+ * below, with the reason. Tests that need such characters build them from code points
+ * (String.fromCodePoint): Biome's fixer and the file tools rewrite `\u` escapes into the literal
+ * character, which this test would then flag.
  */
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -31,8 +40,12 @@ const EXCEPTIONS: readonly { path: string; codePoint: number; count: number; rea
 // tag characters, fillers), plus the bidirectional controls listed explicitly. Linear time.
 const HIDDEN =
   /[\p{Default_Ignorable_Code_Point}\u{61C}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu;
+// A file name may not hold those or any C0/C1 control (ESC, NUL, U+0085) either.
+const HIDDEN_IN_NAME =
+  /[\p{Default_Ignorable_Code_Point}\p{Cc}\u{61C}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu;
 const BIDIRECTIONAL = /[\u{61C}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}]/u;
-const REPLACEMENT = 0xfffd;
+const CONTROL = /\p{Cc}/u;
+const REPLACEMENT_CHARACTER = String.fromCodePoint(0xfffd);
 
 interface Finding {
   line: number;
@@ -46,6 +59,20 @@ function hex(codePoint: number): string {
   return `U+${codePoint.toString(16).toUpperCase().padStart(4, "0")}`;
 }
 
+function kindOf(character: string): string {
+  if (BIDIRECTIONAL.test(character)) return "bidirectional control";
+  if (CONTROL.test(character)) return "control character";
+  return "invisible character";
+}
+
+/** A file name for a message: hidden characters and controls shown as escapes, never raw. */
+function display(path: string): string {
+  return path.replace(
+    HIDDEN_IN_NAME,
+    (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}}`,
+  );
+}
+
 function findHiddenCharacters(bytes: Uint8Array): Finding[] {
   let text: string;
   let valid = true;
@@ -57,9 +84,7 @@ function findHiddenCharacters(bytes: Uint8Array): Finding[] {
     text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
   }
   const findings: Finding[] = [];
-  const lines = text.split("\n");
-  for (const [index, line] of lines.entries()) {
-    let previousReplacement = -2;
+  for (const [index, line] of text.split("\n").entries()) {
     for (const match of line.matchAll(HIDDEN)) {
       const codePoint = match[0].codePointAt(0) ?? 0;
       if (codePoint === 0xfeff && index === 0 && match.index === 0) continue; // a leading BOM
@@ -67,24 +92,58 @@ function findHiddenCharacters(bytes: Uint8Array): Finding[] {
         line: index + 1,
         column: match.index + 1,
         codePoint,
-        what: BIDIRECTIONAL.test(match[0]) ? "bidirectional control" : "invisible character",
+        what: kindOf(match[0]),
       });
     }
     if (valid) continue;
-    for (let column = line.indexOf("�"); column !== -1; column = line.indexOf("�", column + 1)) {
+    let previous = -2;
+    for (
+      let column = line.indexOf(REPLACEMENT_CHARACTER);
+      column !== -1;
+      column = line.indexOf(REPLACEMENT_CHARACTER, column + 1)
+    ) {
       // One finding for a run of replacement characters: a lone surrogate decodes to three.
-      if (column !== previousReplacement + 1) {
+      if (column !== previous + 1) {
         findings.push({
           line: index + 1,
           column: column + 1,
-          codePoint: REPLACEMENT,
+          codePoint: 0xfffd,
           what: "invalid UTF-8 (a lone surrogate, or bytes that are not text)",
         });
       }
-      previousReplacement = column;
+      previous = column;
     }
   }
   return findings;
+}
+
+/**
+ * The paths in `git ls-files -z` output. A name that is not valid UTF-8 cannot be opened by its
+ * decoded form, so it is reported (fail closed) and not silently skipped.
+ */
+function parseListing(listing: Uint8Array): { paths: string[]; problems: string[] } {
+  const paths: string[] = [];
+  const problems: string[] = [];
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let start = 0;
+  for (let end = 0; end <= listing.length; end += 1) {
+    if (end < listing.length && listing[end] !== 0) continue;
+    if (end > start) {
+      const name = listing.subarray(start, end);
+      try {
+        paths.push(decoder.decode(name));
+      } catch {
+        const shown = Array.from(name, (b) =>
+          b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : `\\x${b.toString(16).padStart(2, "0")}`,
+        ).join("");
+        problems.push(
+          `a tracked file name is not valid UTF-8, so the file was not checked: ${shown}`,
+        );
+      }
+    }
+    start = end + 1;
+  }
+  return { paths, problems };
 }
 
 /** One message per problem; empty when every file is clean. */
@@ -92,6 +151,10 @@ function check(root: string, paths: readonly string[]): string[] {
   const messages: string[] = [];
   const seen = new Map<string, number>(); // "path U+XXXX" -> occurrences
   for (const path of paths) {
+    for (const match of path.matchAll(HIDDEN_IN_NAME)) {
+      const codePoint = match[0].codePointAt(0) ?? 0;
+      messages.push(`${display(path)}: the file name has ${hex(codePoint)} ${kindOf(match[0])}`);
+    }
     const stat = lstatSync(join(root, path), { throwIfNoEntry: false });
     if (stat === undefined || !stat.isFile()) continue; // deleted, a symlink or a submodule
     for (const finding of findHiddenCharacters(readFileSync(join(root, path)))) {
@@ -100,13 +163,13 @@ function check(root: string, paths: readonly string[]): string[] {
       const excepted = EXCEPTIONS.some((e) => e.path === path && e.codePoint === finding.codePoint);
       if (!excepted) {
         messages.push(
-          `${path}:${finding.line}:${finding.column} ${hex(finding.codePoint)} ${finding.what}`,
+          `${display(path)}:${finding.line}:${finding.column} ${hex(finding.codePoint)} ${finding.what}`,
         );
       }
     }
   }
   for (const e of EXCEPTIONS) {
-    if (!paths.includes(e.path)) continue;
+    if (!paths.includes(e.path)) continue; // a partial list, as in the tests below
     const found = seen.get(`${e.path} ${hex(e.codePoint)}`) ?? 0;
     if (found !== e.count) {
       messages.push(
@@ -117,18 +180,67 @@ function check(root: string, paths: readonly string[]): string[] {
   return messages;
 }
 
+const at = (...codePoints: number[]) => String.fromCodePoint(...codePoints);
+
 describe("hidden characters", () => {
-  it("no tracked text file has a bidirectional control, an invisible character or invalid UTF-8", () => {
-    const listing = execFileSync("git", ["ls-files", "-z"], { cwd: repoRoot, encoding: "utf8" });
-    const tracked = listing.split("\0").filter((path) => path !== "");
-    expect(tracked.length).toBeGreaterThan(50);
-    expect(check(repoRoot, tracked)).toEqual([]);
+  it("no tracked file has a hidden character in its name or text, or invalid UTF-8", () => {
+    const { paths, problems } = parseListing(
+      execFileSync("git", ["ls-files", "-z"], { cwd: repoRoot }),
+    );
+    expect(
+      paths.length,
+      "git ls-files returned too few files: run this test inside the git checkout",
+    ).toBeGreaterThan(50);
+    for (const e of EXCEPTIONS) {
+      expect(paths, `EXCEPTIONS lists ${e.path}, which is not tracked: remove the entry`).toContain(
+        e.path,
+      );
+    }
+    expect([...problems, ...check(repoRoot, paths)]).toEqual([]);
   });
 
-  describe("on a temporary file", () => {
-    const folder = mkdtempSync(join(tmpdir(), "neukee-hidden-"));
-    afterAll(() => rmSync(folder, { recursive: true, force: true }));
+  describe("the git listing", () => {
+    const bytes = (...parts: (string | number[])[]) =>
+      Uint8Array.from(
+        parts.flatMap((p) => (typeof p === "string" ? Array.from(Buffer.from(p)) : p)),
+      );
+
+    it("splits on NUL and keeps names with spaces, dashes and non-ASCII characters", () => {
+      const listing = bytes("a b.ts", [0], "-x.ts", [0], "caf", [0xc3, 0xa9], ".ts", [0]);
+      expect(parseListing(listing)).toEqual({
+        paths: ["a b.ts", "-x.ts", `caf${at(0xe9)}.ts`],
+        problems: [],
+      });
+    });
+
+    it("reports a name that is not UTF-8 instead of skipping it, and still lists the others", () => {
+      const listing = bytes("ok.ts", [0], "docs/x", [0xff], ".md", [0], "also-ok.ts", [0]);
+      expect(parseListing(listing)).toEqual({
+        paths: ["ok.ts", "also-ok.ts"],
+        problems: [
+          "a tracked file name is not valid UTF-8, so the file was not checked: docs/x\\xff.md",
+        ],
+      });
+    });
+
+    it("accepts an empty listing", () => {
+      expect(parseListing(new Uint8Array())).toEqual({ paths: [], problems: [] });
+    });
+  });
+
+  describe("on temporary files", () => {
+    let folder = "";
+    let outside = "";
     let counter = 0;
+
+    beforeAll(() => {
+      folder = mkdtempSync(join(tmpdir(), "neukee-hidden-"));
+      outside = mkdtempSync(join(tmpdir(), "neukee-hidden-outside-"));
+    });
+    afterAll(() => {
+      rmSync(folder, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    });
 
     function write(content: string | Uint8Array): string {
       counter += 1;
@@ -136,8 +248,6 @@ describe("hidden characters", () => {
       writeFileSync(join(folder, name), content);
       return name;
     }
-
-    const at = (...codePoints: number[]) => String.fromCodePoint(...codePoints);
 
     it.each([
       ["a right-to-left override", 0x202e, "bidirectional control"],
@@ -160,9 +270,16 @@ describe("hidden characters", () => {
       ["a tag character", 0xe0041, "invisible character"],
     ])("flags %s, naming the file, line, column and code point", (_, codePoint, what) => {
       const path = write(`const a = 1;\nconst b = ${at(0x22)}x${at(codePoint)}y${at(0x22)};\n`);
-      expect(check(folder, [path])).toEqual([
-        `${path}:2:13 U+${codePoint.toString(16).toUpperCase().padStart(4, "0")} ${what}`,
-      ]);
+      expect(check(folder, [path])).toEqual([`${path}:2:13 ${hex(codePoint)} ${what}`]);
+    });
+
+    it.each([
+      ["a byte order mark that is not first on line 1", `x${at(0xfeff)}\n`, "1:2"],
+      ["two byte order marks at the start", `${at(0xfeff, 0xfeff)}a\n`, "1:2"],
+      ["a byte order mark at the start of line 2", `a\n${at(0xfeff)}b\n`, "2:1"],
+    ])("flags %s", (_, content, position) => {
+      const path = write(content);
+      expect(check(folder, [path])).toEqual([`${path}:${position} U+FEFF invisible character`]);
     });
 
     it("counts columns in UTF-16 code units and lines on LF only, so CRLF files agree", () => {
@@ -182,6 +299,14 @@ describe("hidden characters", () => {
       ]);
     });
 
+    it("still finds hidden characters in the valid part of a file with invalid bytes", () => {
+      const path = write(Uint8Array.from([0xff, 0x0a, ...Buffer.from(`a${at(0x200b)}\n`)]));
+      expect(check(folder, [path])).toEqual([
+        `${path}:1:1 U+FFFD invalid UTF-8 (a lone surrogate, or bytes that are not text)`,
+        `${path}:2:2 U+200B invisible character`,
+      ]);
+    });
+
     it("accepts a leading byte order mark, CRLF, empty files and ordinary non-ASCII text", () => {
       const clean = [
         write(`${at(0xfeff)}const a = 1;\n`),
@@ -192,9 +317,32 @@ describe("hidden characters", () => {
       expect(check(folder, clean)).toEqual([]);
     });
 
-    it("skips a path that no longer exists, a folder and a symlink", () => {
+    it("flags a hidden character or a control in a file name, shown as an escape", () => {
+      expect(
+        check(folder, [`invoice${at(0x202e)}txt.exe`, `a${at(0x1b)}b.ts`, `x${at(0x200b)}.ts`]),
+      ).toEqual([
+        "invoice\\u{202E}txt.exe: the file name has U+202E bidirectional control",
+        "a\\u{001B}b.ts: the file name has U+001B control character",
+        "x\\u{200B}.ts: the file name has U+200B invisible character",
+      ]);
+    });
+
+    it("skips a path that no longer exists and a folder", () => {
       mkdirSync(join(folder, "sub"), { recursive: true });
       expect(check(folder, ["gone.ts", "sub"])).toEqual([]);
+    });
+
+    it("does not follow a symlink out of the checked folder", (context) => {
+      writeFileSync(join(outside, "target.ts"), `x${at(0x200b)}\n`);
+      try {
+        symlinkSync(join(outside, "target.ts"), join(folder, "link.ts"), "file");
+      } catch (error) {
+        // Windows without the symlink privilege cannot create one; there is nothing to test.
+        if (error instanceof Error && "code" in error && error.code === "EPERM") context.skip();
+        throw error;
+      }
+      expect(lstatSync(join(folder, "link.ts")).isSymbolicLink()).toBe(true);
+      expect(check(folder, ["link.ts"])).toEqual([]);
     });
 
     it("reports every occurrence, in file and line order", () => {
@@ -206,23 +354,41 @@ describe("hidden characters", () => {
         `${second}:1:3 U+2066 bidirectional control`,
       ]);
     });
-  });
 
-  it("holds each exception to an exact count, so it cannot hide more", () => {
-    // The exception's file is the real fixture; copy it and add a second BOM to see it flagged.
-    const source = readFileSync(join(repoRoot, "fixtures/gitignore/cases.json"), "utf8");
-    const folder = mkdtempSync(join(tmpdir(), "neukee-hidden-"));
-    try {
-      mkdirSync(join(folder, "fixtures/gitignore"), { recursive: true });
-      const path = "fixtures/gitignore/cases.json";
-      writeFileSync(join(folder, path), source);
-      expect(check(folder, [path])).toEqual([]);
-      writeFileSync(join(folder, path), `${source}${String.fromCodePoint(0xfeff)}`);
-      expect(check(folder, [path])).toEqual([
-        expect.stringContaining(`${path}: expected 1 of U+FEFF`),
-      ]);
-    } finally {
-      rmSync(folder, { recursive: true, force: true });
-    }
+    describe.each(EXCEPTIONS)("the exception for $path", (exception) => {
+      const character = at(exception.codePoint);
+      const other = exception.codePoint === 0x200b ? 0x200c : 0x200b;
+
+      function copy(transform: (source: string) => string): string {
+        const source = readFileSync(join(repoRoot, exception.path), "utf8");
+        mkdirSync(join(folder, dirname(exception.path)), { recursive: true });
+        writeFileSync(join(folder, exception.path), transform(source));
+        return exception.path;
+      }
+
+      it("passes on the real file", () => {
+        expect(check(folder, [copy((s) => s)])).toEqual([]);
+      });
+
+      it("fails when the file no longer has the character, so a stale entry is removed", () => {
+        const path = copy((s) => s.split(character).join(""));
+        expect(check(folder, [path])).toEqual([
+          expect.stringContaining(`expected ${exception.count} of ${hex(exception.codePoint)}`),
+        ]);
+        expect(check(folder, [path])[0]).toContain("found 0");
+      });
+
+      it("fails when the file has one more of the character", () => {
+        const path = copy((s) => `${s}${character}`);
+        expect(check(folder, [path])[0]).toContain(`found ${exception.count + 1}`);
+      });
+
+      it("does not hide a different code point in the same file", () => {
+        const path = copy((s) => `${s}${at(other)}`);
+        expect(check(folder, [path])).toEqual([
+          expect.stringContaining(`${hex(other)} invisible character`),
+        ]);
+      });
+    });
   });
 });
