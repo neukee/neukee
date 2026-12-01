@@ -326,9 +326,11 @@ describe("file discovery", () => {
       writeFileSync(join(root, "src/.gitignore"), `${line}\n`);
       writeFileSync(join(root, "src/1.js"), "might be re-included");
       writeFileSync(join(root, "dropped.js"), "still ignored by the root rule");
+      writeFileSync(join(root, "zz.js"), "sorts after src/, still ignored by the root rule");
       const events = Array.from(discoverFiles(root));
       expect(paths(events)).toContain("src/1.js");
       expect(paths(events)).not.toContain("dropped.js");
+      expect(paths(events)).not.toContain("zz.js");
       expect(diagnosticsOf(events)).toContainEqual({
         level: "warning",
         message:
@@ -366,9 +368,11 @@ describe("file discovery", () => {
     writeFileSync(join(root, "src/.gitignore"), "!1.js\u0000junk\n");
     writeFileSync(join(root, "src/1.js"), "git would re-include it");
     writeFileSync(join(root, "dropped.js"), "still ignored by the root rule");
+    writeFileSync(join(root, "zz.js"), "sorts after src/, still ignored by the root rule");
     const events = Array.from(discoverFiles(root));
     expect(paths(events)).toContain("src/1.js");
     expect(paths(events)).not.toContain("dropped.js");
+    expect(paths(events)).not.toContain("zz.js");
     expect(diagnosticsOf(events).map((d) => d.message)).toEqual([
       "Line 1 of this .gitignore was not applied: it contains a NUL byte, which git reads as the end of the rule.",
       "Line 1 of this .gitignore is a negation that was not applied, so neither its rules nor those of parent folders apply here or below (a .gitignore further down still applies its own).",
@@ -409,9 +413,24 @@ describe("file discovery", () => {
     );
   });
 
-  // `!` and `!/` hold no pattern: they are no rule and no dropped line, and git matches nothing
-  // for them either, so nothing fails open.
-  it.each(["!", "!/", "!//"])("does not fail open for the empty negation %j", (line) => {
+  // Without the BOM strip the line would not start with `!`; without the CR strip the trailing
+  // backslash would escape the CR and the line would be a rule. Either way nothing would fail open.
+  it("needs both the BOM and the CRLF handled to see a dropped negation in a Windows .gitignore", () => {
+    const root = copyFixture();
+    writeFileSync(join(root, ".gitignore"), "*.js\n");
+    mkdirSync(join(root, "src"));
+    writeFileSync(join(root, "src/.gitignore"), "\uFEFF!1.js\\\r\n");
+    writeFileSync(join(root, "src/1.js"), "might be re-included");
+    const events = Array.from(discoverFiles(root));
+    expect(paths(events)).toContain("src/1.js");
+    expect(diagnosticsOf(events).map((d) => d.message)).toContainEqual(
+      expect.stringContaining("Line 1 of this .gitignore is a negation"),
+    );
+  });
+
+  // `!`, `!/` and `!` with only spaces hold no pattern: they are no rule and no dropped line, and
+  // git matches nothing for them either, so nothing fails open.
+  it.each(["!", "!/", "!//", "!   "])("does not fail open for the empty negation %j", (line) => {
     const root = copyFixture();
     writeFileSync(join(root, ".gitignore"), `*.js\n${line}\n`);
     writeFileSync(join(root, "dropped.js"), "ignored by the root rule");
