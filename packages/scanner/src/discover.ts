@@ -134,7 +134,17 @@ function* walk(
           path,
         );
       }
-      if (inheritedRules.length + parsed.rules.length > MAX_RULES_IN_FORCE) {
+      // A dropped `!` line might have re-included files, so neither this .gitignore's own rules
+      // nor the inherited ones can be trusted here or below (fail open, T-005d). A .gitignore
+      // further down still applies its own rules, which git ranks above these.
+      const negation = parsed.problems.find((problem) => problem.negation === true);
+      if (negation !== undefined) {
+        rules = [];
+        yield warning(
+          `Line ${negation.line} of this .gitignore is a negation that was not applied, so neither its rules nor those of parent folders apply here or below (a .gitignore further down still applies its own).`,
+          path,
+        );
+      } else if (inheritedRules.length + parsed.rules.length > MAX_RULES_IN_FORCE) {
         // It might re-include files a parent rule ignores, so no inherited rule applies below
         // either (fail open).
         rules = [];
