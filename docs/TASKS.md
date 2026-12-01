@@ -167,7 +167,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-033c · Catalog wording: `engines.node` selects the runtime on deployment platforms
 
-- Status: in-progress (PR #25, in review)
+- Status: done (PR #25, `fe5894e`). Two catalog-text follow-ups from CodeRabbit are in REVIEW-QUEUE (name the `heroku/nodejs` buildpack; a range above the target keeps no old runtime), to land before Dec 15.
 - Depends on: T-033b
 - Human review: no
 - Why (Sreeram, 2026-11-27): the 2026-11-26 wording rule ("`engines.node` may only be described as allowing or excluding versions", `catalog/README.md`) followed npm's docs, which are right about npm but incomplete. Hosting platforms read `engines.node` to choose the runtime. Sources, fetched and read on 2026-11-27 (also in `docs/research/engines-node-selects-runtime.md` on the `research/answer-key` branch, written by Claude in the chat): Vercel, https://vercel.com/docs/functions/runtimes/node-js/node-js-versions ("You can define the major Node.js version in the `engines#node` section of the `package.json` to override the one you have selected in the Project Settings"; its table maps `>=22.0.0` to "latest 26.x version"); Heroku, https://devcenter.heroku.com/articles/nodejs-support ("To specify the version of Node.js to use on Heroku, use the `engines` section of `package.json`"; without it "Node.js 26.x is used automatically"); DigitalOcean App Platform, https://docs.digitalocean.com/products/app-platform/languages-frameworks/nodejs/ ("App Platform uses Node.js 22.x by default if you do not specify a Node.js version in the `engines` section").
@@ -188,7 +188,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-005d · Dropped negations fail open
 
-- Status: todo
+- Status: in review (PR #30)
 - Depends on: T-005c, T-033 (after the thin path; it must not delay T-010)
 - Human review: no
 - Build: foundational (Opus). A `.gitignore` line that `parseIgnoreFile` drops (a POSIX class, over 1 KiB, an unclosed `[`, a trailing backslash) might be a negation that re-includes files. Treat a `.gitignore` with a dropped `!` line like one that can't be applied: rules from parent folders stop applying in its folder and below (fail open), with a diagnostic that says so. Sreeram, 2026-11-24.
@@ -216,7 +216,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-015 · Lockfile: package-lock.json
 
-- Status: in progress (session 2, branch `t-015-npm-lockfile`; foundational, so its reviews run on Opus)
+- Status: in review (session 2, PR #29, branch `t-015-npm-lockfile`; Opus PASS `c0e4d26`, Sonnet PASS `bd869da`; waiting for Sreeram's merge confirmation: new dev dependency fast-check)
 - Depends on: T-005b
 - Human review: no
 - Build: v2/v3 `packages` map → resolved versions, direct vs transitive, `hasInstallScript`. Add `fast-check` (ADR-007) and property-based tests: the parser never throws on arbitrary input.
