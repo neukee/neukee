@@ -188,7 +188,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-005d · Dropped negations fail open
 
-- Status: in review (PR #30)
+- Status: done (PR #30, `f61ddf8`). Residual items for a human are in REVIEW-QUEUE.
 - Depends on: T-005c, T-033 (after the thin path; it must not delay T-010)
 - Human review: no
 - Build: foundational (Opus). A `.gitignore` line that `parseIgnoreFile` drops (a POSIX class, over 1 KiB, an unclosed `[`, a trailing backslash) might be a negation that re-includes files. Treat a `.gitignore` with a dropped `!` line like one that can't be applied: rules from parent folders stop applying in its folder and below (fail open), with a diagnostic that says so. Sreeram, 2026-11-24.
@@ -233,7 +233,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-015c · Guard test: no bidi or zero-width characters in any source file
 
-- Status: todo
+- Status: in review (branch `t-015c-bidi-guard`; Sonnet reviews)
 - Depends on: none
 - Human review: no
 - Build: a test that fails when any tracked text file (`git ls-files`: source, tests, YAML, JSON, Markdown, fixtures that aren't deliberately hostile) contains a bidirectional control (U+202A to U+202E, U+2066 to U+2069, U+200E, U+200F, U+061C), a zero-width or invisible character (U+200B to U+200D, U+2060, U+FEFF outside a file's first position, the other default-ignorable code points) or a lone surrogate: the "Trojan Source" attack (Sreeram, from session 2's notes, 2026-11-29). Session 2 found that Biome and the file tool turn `\u` escapes into literal invisible characters, so tests that need such characters build them from code points (as `render.test.ts` does).
