@@ -307,6 +307,151 @@ describe("file discovery", () => {
     expect(files).not.toContain("dropped.js");
   });
 
+  // A `!` line the parser drops (a POSIX class, an unclosed class, a trailing backslash, over 1 KiB)
+  // might have re-included files, so the .gitignore is treated like one that can't be applied:
+  // its own rules and the inherited ones stop for its folder and below (fail open, T-005d).
+  const dropped = [
+    ["a POSIX class", "!*[[:digit:]].js"],
+    ["an unclosed class", "!*[0-9.js"],
+    ["a trailing backslash", "!1.js\\"],
+    ["an over-long rule", `!${"a".repeat(2000)}.js`],
+  ] as const;
+
+  it.each(dropped)(
+    "turns off inherited rules below a .gitignore whose negation was dropped (%s)",
+    (_, line) => {
+      const root = copyFixture();
+      writeFileSync(join(root, ".gitignore"), "*.js\n");
+      mkdirSync(join(root, "src"));
+      writeFileSync(join(root, "src/.gitignore"), `${line}\n`);
+      writeFileSync(join(root, "src/1.js"), "might be re-included");
+      writeFileSync(join(root, "dropped.js"), "still ignored by the root rule");
+      writeFileSync(join(root, "zz.js"), "sorts after src/, still ignored by the root rule");
+      const events = Array.from(discoverFiles(root));
+      expect(paths(events)).toContain("src/1.js");
+      expect(paths(events)).not.toContain("dropped.js");
+      expect(paths(events)).not.toContain("zz.js");
+      expect(diagnosticsOf(events)).toContainEqual({
+        level: "warning",
+        message:
+          "Line 1 of this .gitignore is a negation that was not applied, so neither its rules nor those of parent folders apply here or below (a .gitignore further down still applies its own).",
+        file: "src/.gitignore",
+      });
+    },
+  );
+
+  it("turns off the file's own rules too when its own negation was dropped", () => {
+    const root = copyFixture();
+    writeFileSync(join(root, ".gitignore"), "*.js\n!*[[:digit:]].js\n");
+    mkdirSync(join(root, "src"));
+    writeFileSync(join(root, "1.js"), "might be re-included");
+    writeFileSync(join(root, "other.js"), "ignored only by a rule that no longer applies");
+    writeFileSync(join(root, "src/deep.js"), "below the file");
+    const files = paths(Array.from(discoverFiles(root)));
+    expect(files).toEqual(expect.arrayContaining(["1.js", "other.js", "src/deep.js"]));
+  });
+
+  it("names the first dropped negation, whatever dropped lines come before it", () => {
+    const root = copyFixture();
+    writeFileSync(join(root, ".gitignore"), "*.js\n[[:digit:]].txt\n!*[[:digit:]].js\n!a[\n");
+    const messages = diagnosticsOf(Array.from(discoverFiles(root))).map((d) => d.message);
+    expect(messages).toContain(
+      "Line 3 of this .gitignore is a negation that was not applied, so neither its rules nor those of parent folders apply here or below (a .gitignore further down still applies its own).",
+    );
+  });
+
+  // Git reads `!1.js<NUL>junk` as `!1.js` and re-includes 1.js; the scanner drops the line.
+  it("fails open for a negation with a NUL byte, and names it", () => {
+    const root = copyFixture();
+    writeFileSync(join(root, ".gitignore"), "*.js\n");
+    mkdirSync(join(root, "src"));
+    writeFileSync(join(root, "src/.gitignore"), "!1.js\u0000junk\n");
+    writeFileSync(join(root, "src/1.js"), "git would re-include it");
+    writeFileSync(join(root, "dropped.js"), "still ignored by the root rule");
+    writeFileSync(join(root, "zz.js"), "sorts after src/, still ignored by the root rule");
+    const events = Array.from(discoverFiles(root));
+    expect(paths(events)).toContain("src/1.js");
+    expect(paths(events)).not.toContain("dropped.js");
+    expect(paths(events)).not.toContain("zz.js");
+    expect(diagnosticsOf(events).map((d) => d.message)).toEqual([
+      "Line 1 of this .gitignore was not applied: it contains a NUL byte, which git reads as the end of the rule.",
+      "Line 1 of this .gitignore is a negation that was not applied, so neither its rules nor those of parent folders apply here or below (a .gitignore further down still applies its own).",
+    ]);
+  });
+
+  it("only drops a non-negation rule with a NUL byte: the other rules still apply", () => {
+    const root = copyFixture();
+    writeFileSync(join(root, ".gitignore"), "*.js\n*.md\u0000junk\n");
+    writeFileSync(join(root, "dropped.js"), "ignored by the root rule");
+    writeFileSync(join(root, "kept.md"), "its rule was dropped (fail open)");
+    const events = Array.from(discoverFiles(root));
+    expect(paths(events)).not.toContain("dropped.js");
+    expect(paths(events)).toContain("kept.md");
+    expect(diagnosticsOf(events).some((d) => d.message.includes("is a negation"))).toBe(false);
+  });
+
+  it("lets a .gitignore further down apply its own rules below a dropped negation", () => {
+    const root = copyFixture();
+    writeFileSync(join(root, ".gitignore"), "*.js\n!*[[:digit:]].js\n");
+    mkdirSync(join(root, "a"));
+    writeFileSync(join(root, "a/.gitignore"), "*.md\n");
+    writeFileSync(join(root, "a/m.md"), "ignored by the nested file");
+    writeFileSync(join(root, "a/kept.js"), "no rule applies to it any more");
+    const files = paths(Array.from(discoverFiles(root)));
+    expect(files).not.toContain("a/m.md");
+    expect(files).toContain("a/kept.js");
+  });
+
+  it("reads a Windows .gitignore (byte order mark, CRLF) with a dropped negation the same way", () => {
+    const root = copyFixture();
+    writeFileSync(join(root, ".gitignore"), "\uFEFF*.js\r\n!*[[:digit:]].js\r\n");
+    writeFileSync(join(root, "1.js"), "might be re-included");
+    const events = Array.from(discoverFiles(root));
+    expect(paths(events)).toContain("1.js");
+    expect(diagnosticsOf(events).map((d) => d.message)).toContainEqual(
+      expect.stringContaining("Line 2 of this .gitignore is a negation"),
+    );
+  });
+
+  // Without the BOM strip the line would not start with `!`; without the CR strip the trailing
+  // backslash would escape the CR and the line would be a rule. Either way nothing would fail open.
+  it("needs both the BOM and the CRLF handled to see a dropped negation in a Windows .gitignore", () => {
+    const root = copyFixture();
+    writeFileSync(join(root, ".gitignore"), "*.js\n");
+    mkdirSync(join(root, "src"));
+    writeFileSync(join(root, "src/.gitignore"), "\uFEFF!1.js\\\r\n");
+    writeFileSync(join(root, "src/1.js"), "might be re-included");
+    const events = Array.from(discoverFiles(root));
+    expect(paths(events)).toContain("src/1.js");
+    expect(diagnosticsOf(events).map((d) => d.message)).toContainEqual(
+      expect.stringContaining("Line 1 of this .gitignore is a negation"),
+    );
+  });
+
+  // `!`, `!/` and `!` with only spaces hold no pattern: they are no rule and no dropped line, and
+  // git matches nothing for them either, so nothing fails open.
+  it.each(["!", "!/", "!//", "!   "])("does not fail open for the empty negation %j", (line) => {
+    const root = copyFixture();
+    writeFileSync(join(root, ".gitignore"), `*.js\n${line}\n`);
+    writeFileSync(join(root, "dropped.js"), "ignored by the root rule");
+    const events = Array.from(discoverFiles(root));
+    expect(paths(events)).not.toContain("dropped.js");
+    expect(diagnosticsOf(events)).toEqual([]);
+  });
+
+  it("changes nothing for a dropped line that is not a negation", () => {
+    const root = copyFixture();
+    writeFileSync(join(root, ".gitignore"), "*.js\n[[:digit:]].txt\n\\!a[\n");
+    mkdirSync(join(root, "src"));
+    writeFileSync(join(root, "src/.gitignore"), "[[:digit:]].md\n");
+    writeFileSync(join(root, "src/1.js"), "ignored by the root rule");
+    writeFileSync(join(root, "dropped.js"), "ignored by the root rule");
+    const events = Array.from(discoverFiles(root));
+    expect(paths(events)).not.toContain("src/1.js");
+    expect(paths(events)).not.toContain("dropped.js");
+    expect(diagnosticsOf(events).some((d) => d.message.includes("is a negation"))).toBe(false);
+  });
+
   it("matches a .gitignore against itself as a file, and folder-only rules never match files", () => {
     const root = copyFixture();
     writeFileSync(join(root, ".gitignore"), "/.gitignore\n");

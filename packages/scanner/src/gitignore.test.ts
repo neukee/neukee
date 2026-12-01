@@ -144,6 +144,54 @@ describe("parseIgnoreFile: lines the scanner drops on purpose, with a reason", (
     ]);
   });
 
+  // A dropped `!` line might have re-included files, so discovery must tell it apart from any
+  // other dropped line (T-005d, Sreeram 2026-11-24).
+  it.each([
+    ["a POSIX class", "!*[[:digit:]].js", POSIX],
+    ["an unclosed class", "!a[", UNCLOSED],
+    ["a trailing backslash", "!foo\\", "ends with a backslash and never matches"],
+    [
+      "an over-long rule",
+      `!${"a".repeat(MAX_RULE_BYTES)}`,
+      `is longer than ${MAX_RULE_BYTES} bytes`,
+    ],
+  ])("marks a dropped negation (%s) as one", (_, rule, reason) => {
+    expect(parseIgnoreFile(`${rule}\n`).problems).toEqual([{ line: 1, reason, negation: true }]);
+  });
+
+  // Git stops reading a rule at the first NUL byte and applies the part before it. The scanner
+  // can't tell what that part would match, so the line is dropped as a problem, and a negation
+  // with a NUL makes the file fail open like any other dropped negation (T-005d, Sreeram 2026-11-29).
+  const NUL = "\u0000";
+  const NUL_REASON = "contains a NUL byte, which git reads as the end of the rule";
+
+  it("drops a rule line containing a NUL byte, keeps the rest, and says which line", () => {
+    const { rules, problems } = parseIgnoreFile(`*.log\n*.js${NUL}junk\n*.tmp\n`);
+    expect(rules).toHaveLength(2);
+    expect(problems).toEqual([{ line: 2, reason: NUL_REASON }]);
+  });
+
+  it.each(["!1.js", "!*[[:digit:]].js"])(
+    "marks a negation %j with a NUL byte as a dropped negation",
+    (rule) => {
+      expect(parseIgnoreFile(`${rule}${NUL}junk\n`).problems).toEqual([
+        { line: 1, reason: NUL_REASON, negation: true },
+      ]);
+    },
+  );
+
+  it("leaves a comment with a NUL byte alone, as git does", () => {
+    expect(parseIgnoreFile(`#!x${NUL}y\n`)).toEqual({ rules: [], problems: [] });
+  });
+
+  it("marks no other dropped line as a negation, not even an escaped ! or one after spaces", () => {
+    for (const rule of ["\\!a[", " !a[", "a[", "x\\"]) {
+      const { problems } = parseIgnoreFile(`${rule}\n`);
+      expect(problems, rule).toHaveLength(1);
+      expect(problems[0]?.negation, rule).toBeUndefined();
+    }
+  });
+
   it("numbers lines the same with CRLF endings and a byte order mark", () => {
     const { problems } = parseIgnoreFile(`\uFEFF*.log\r\n[ab\r\n`);
     expect(problems).toEqual([{ line: 2, reason: UNCLOSED }]);
