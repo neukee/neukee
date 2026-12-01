@@ -14,7 +14,7 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
   - At the start of each task, say in one line whether it's foundational (Sreeram uses Opus) or routine (he switches to Sonnet).
   - Every catalog-entry PR summary gives the official source URL and the single sentence from it that justifies the rule.
   - Report only overall MVP progress, as launch tasks done out of 28, never step progress (2026-11-25; replaces "every 10%").
-  - If Saturday's `/checkpoint` shows more than 3 days behind, propose launching Tue Dec 15 rather than cutting validation. T-024 stays in place until then.
+  - Launch is Tue Dec 15 (Sreeram, 2026-11-30): full scope, no quality cuts, the validation checkpoint is Dec 14 (ADR-024). T-024 stays in place.
   - Claude in the chat works in parallel (Sreeram, 2026-11-27): T-050 prep (the answer-key list of 10 to 20 real repositories with merged Next 16 / Node 24 to 26 upgrades and what broke), official-source research for the remaining catalog rules, and first drafts of the launch docs. It doesn't touch `packages/` or open code PRs; its work lands in `docs/validation/` and `docs/research/` on its own branch. **Check it before use**: a catalog entry still needs the official source fetched and read here (CLAUDE.md), and a validation answer must be checked against the repository.
   - **Two Claude Code sessions (Sreeram, 2026-11-27).** Session 1 (this one) is the only one that edits `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/REVIEW-QUEUE.md` and `docs/DECISIONS.md`, and the only one that merges. Session 2 builds T-015 in its own worktree (`../neukee-wt/t-015`) and puts decisions, questions and follow-ups in its PR description under "For Sreeram"; session 1 records them. Files session 2 avoids: `packages/cli`, `catalog/`, `CLAUDE.md`, `.claude/`, `.github/`, and the root `package.json` and `pnpm-lock.yaml` except for the `fast-check` dev dependency (ADR-007).
 - **Blocked / waiting on Sreeram:**
@@ -35,8 +35,8 @@ From `docs/BRIEF.md` §7. `/checkpoint` updates the status column.
 
 | Date       | Must be true                                                                | Status                                  |
 | ---------- | --------------------------------------------------------------------------- | --------------------------------------- |
-| 2026-12-07 | Scanner runs on 10 public repos and finds real blockers                     | not started (moved from Dec 5, ADR-013) |
-| 2026-12-08 | Scanner v0.1.0 launched (npm, README with copy-paste workflow)              | not started (moved from Dec 6, ADR-013) |
+| 2026-12-14 | Scanner runs on 10 public repos and finds real blockers                     | not started (moved from Dec 7, ADR-024) |
+| 2026-12-15 | Scanner v0.1.0 launched (npm, README with copy-paste workflow)              | not started (moved from Dec 8, ADR-024) |
 | 2026-12-31 | 15–20 discovery calls; engine core end to end; E-001 competitive spike done | not started                             |
 | 2027-01-31 | At least 2 paid audits                                                      | not started                             |
 | 2027-02-28 | Precision good enough that design partners keep the check on                | not started                             |
@@ -47,8 +47,8 @@ From `docs/BRIEF.md` §7. `/checkpoint` updates the status column.
 
 - **Phase:** 1a — Thin end-to-end path
 - **Current task:** T-031 (renderers), in review
-- **Scanner launch target:** Tuesday, December 8, 2026 (ADR-013)
-- **On track?** Behind: about 1 task a day against 1.7 needed. Sreeram's `/checkpoint` on Saturday, Nov 28 decides (Dec 15 fallback, ADR-017).
+- **Scanner launch target:** Tuesday, December 15, 2026 (ADR-013, moved by ADR-024)
+- **On track?** Sreeram moved launch to Dec 15 on 2026-11-30 (ADR-017's fallback, ADR-024): full scope, no quality cuts, checkpoint Dec 14.
 
 ## Launch targets
 
