@@ -265,10 +265,10 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-021 · AST infrastructure
 
-- Status: todo
+- Status: reserved for session 2 (starts after T-015 merges; Sreeram, 2026-11-30)
 - Depends on: T-005b
 - Human review: no
-- Build: Parse each source file with `oxc-parser`; a small visitor helper; line/column from offsets (1-based, columns in UTF-16 code units; ADR-011); parse errors become diagnostics; parse files in parallel only if measurement shows it is needed.
+- Build: Bump `oxc-parser` to 0.160.0 first (this supersedes Dependabot #28, held for this task); parse each source file with `oxc-parser`; a small visitor helper; line/column from offsets (1-based, columns in UTF-16 code units; ADR-011); parse errors become diagnostics; parse files in parallel only if measurement shows it is needed.
 - Done when: a file with a syntax error is reported and skipped; the rest of the fixture scans.
 
 ### T-022 · Next.js 16: synchronous request APIs
