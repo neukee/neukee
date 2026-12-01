@@ -4,6 +4,15 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ---
 
+## ADR-024 · Launch moves to Tuesday, Dec 15, with the full scope (2026-11-30)
+
+- **Context:** ADR-013 set launch for Tuesday, Dec 8 and the validation checkpoint for Dec 7. ADR-017 (2026-11-23) made Dec 15 the fallback: if the pace stayed more than 3 days behind, propose moving launch rather than cutting validation. PROGRESS (2026-11-26) recorded the pace at about 1 task a day against the 1.7 needed.
+- **Decision (Sreeram, 2026-11-30, confirmed 2026-12-01):** launch moves to Tuesday, Dec 15, 2026 (the ADR-017 fallback). The full scope stays and no quality is cut: the catalog is not trimmed to ten changes, and validation on 10 public repositories still comes first. The validation checkpoint moves from Dec 7 to Dec 14. This supersedes the dates, not the scope decisions, in ADR-013.
+- **Consequences:**
+  - `docs/BRIEF.md` (line 31 and §7), `docs/SPEC-SCANNER.md`, `docs/TASKS.md`, `docs/ARCHITECTURE.md`, `README.md` and `docs/PROGRESS.md` carry the new dates. The Dec 31 and later checkpoints are unchanged. The packaged Action still follows in the first two weeks after launch.
+  - `CLAUDE.md` line 3 still says Dec 8 until Sreeram approves the edit (changes to `CLAUDE.md` need his explicit approval).
+  - The BRIEF §7 "if it isn't" for the Dec 14 checkpoint (cut the catalog to the top 10 changes and ship anyway) stays as the last resort.
+
 ## ADR-023 · `engines.node` selects the runtime on hosting platforms (2026-11-27)
 
 - **Context:** on 2026-11-26 Sreeram set a catalog wording rule after a CodeRabbit finding on PR #17: `engines.node` may only be described as allowing or excluding versions, because npm documents it as advisory unless `engine-strict` is set. Claude in the chat, building the validation answer key, found that hosting platforms read `engines.node` to choose the Node.js version (`docs/research/engines-node-selects-runtime.md` on the `research/answer-key` branch). The platform docs were fetched and read on 2026-11-27:
