@@ -8,7 +8,7 @@
 # on Heroku, use the engines section of package.json." (For apps using buildpacks: on Heroku's
 # container stack the app runs "your own custom container",
 # https://devcenter.heroku.com/articles/container-registry-and-runtime.) DigitalOcean App Platform,
-# https://docs.digitalocean.com/products/app-platform/languages-frameworks/nodejs/: "You can
+# https://docs.digitalocean.com/products/app-platform/reference/buildpacks/nodejs/: "You can
 # specify your desired Node.js version in the engines section of package.json." The same page:
 # App Platform "defaults to using a Dockerfile if one is present in the root of the directory or
 # specified in the app spec", so the engines.node claim is for buildpack deployments.
@@ -33,7 +33,7 @@ message: >-
   upgrade that passes locally can still run the old runtime elsewhere. On Vercel and, for buildpack
   deployments, Heroku and DigitalOcean App Platform, the `engines.node` range chooses the Node.js
   version for builds and deployments, so production can run a different version than a pin the
-  range excludes (https://vercel.com/docs/functions/runtimes/node-js/node-js-versions, https://devcenter.heroku.com/articles/nodejs-support and https://docs.digitalocean.com/products/app-platform/languages-frameworks/nodejs/).
+  range excludes (https://vercel.com/docs/functions/runtimes/node-js/node-js-versions, https://devcenter.heroku.com/articles/nodejs-support and https://docs.digitalocean.com/products/app-platform/reference/buildpacks/nodejs/).
   To npm the range is advisory unless `engine-strict` is set.
 fix: Make every pin and the engines.node range agree on one major version.
 sourceUrl: https://docs.npmjs.com/cli/v10/configuring-npm/package-json#engines
