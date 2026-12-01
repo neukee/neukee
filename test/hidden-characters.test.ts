@@ -19,8 +19,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
  * text file may contain one, none may be invalid UTF-8 (a lone surrogate included), and no tracked
  * file name may hold one or a control character. Anything a file really needs goes in EXCEPTIONS
  * below, with the reason. Tests that need such characters build them from code points
- * (String.fromCodePoint): Biome's fixer and the file tools rewrite `\u` escapes into the literal
- * character, which this test would then flag.
+ * (String.fromCodePoint): Biome's fixer and some file tools can rewrite `\u` escapes into the
+ * literal character, which this test would then flag.
  */
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -124,7 +124,9 @@ function findHiddenCharacters(bytes: Uint8Array): Finding[] {
 function parseListing(listing: Uint8Array): { paths: string[]; problems: string[] } {
   const paths: string[] = [];
   const problems: string[] = [];
-  const decoder = new TextDecoder("utf-8", { fatal: true });
+  // ignoreBOM: a name that starts with U+FEFF must keep it, or it would decode to a path that
+  // does not exist and the file would be skipped.
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   let start = 0;
   for (let end = 0; end <= listing.length; end += 1) {
     if (end < listing.length && listing[end] !== 0) continue;
@@ -221,6 +223,25 @@ describe("hidden characters", () => {
           "a tracked file name is not valid UTF-8, so the file was not checked: docs/x\\xff.md",
         ],
       });
+    });
+
+    it("keeps a U+FEFF at the start of a name, so the name check sees it", () => {
+      const listing = bytes(
+        [0xef, 0xbb, 0xbf],
+        "a.ts",
+        [0],
+        "dir/",
+        [0xef, 0xbb, 0xbf],
+        "b.ts",
+        [0],
+      );
+      expect(parseListing(listing)).toEqual({
+        paths: [`${at(0xfeff)}a.ts`, `dir/${at(0xfeff)}b.ts`],
+        problems: [],
+      });
+      expect(check(repoRoot, [`${at(0xfeff)}a.ts`])).toEqual([
+        "\\u{FEFF}a.ts: the file name has U+FEFF invisible character",
+      ]);
     });
 
     it("accepts an empty listing", () => {
