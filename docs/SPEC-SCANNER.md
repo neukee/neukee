@@ -1,6 +1,6 @@
 # Scanner (v0a) specification
 
-**Launch target:** Tuesday, December 8, 2026 (ADR-013). **Status:** see `docs/PROGRESS.md`.
+**Launch target:** Tuesday, December 15, 2026 (ADR-013, moved by ADR-024). **Status:** see `docs/PROGRESS.md`.
 
 The scanner answers one question for a repository: _what stands between this code and the target versions, and how do I fix it?_ It is free and open source. It is also the engine of the paid upgrade audits and the lead generator for the company, so its findings must be accurate first and complete second.
 

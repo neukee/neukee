@@ -1,6 +1,6 @@
 # Tasks
 
-**How this file works.** Tasks run strictly in order unless a task's `Depends on` says otherwise. Each task is small enough to finish in one sitting, ends with the full quality gate passing, and leaves everything built before it still working. Claude picks the first `todo` task whose dependencies are `done` (`/next`). There are no daily deadlines; the only date is the scanner launch target, **Tuesday, December 8, 2026** (validation checkpoint December 7; ADR-013). `/checkpoint` tells you whether the remaining work fits.
+**How this file works.** Tasks run strictly in order unless a task's `Depends on` says otherwise. Each task is small enough to finish in one sitting, ends with the full quality gate passing, and leaves everything built before it still working. Claude picks the first `todo` task whose dependencies are `done` (`/next`). There are no daily deadlines; the only date is the scanner launch target, **Tuesday, December 15, 2026** (validation checkpoint December 14; ADR-013, moved by ADR-024). `/checkpoint` tells you whether the remaining work fits.
 
 **Status values:** `todo` · `in-progress` · `done` · `blocked` (with a reason) · `needs-human` (waiting for a person).
 
