@@ -232,7 +232,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-015b · Discovery: known lockfiles up to 16 MiB
 
-- Status: todo
+- Status: in review (branch `t-015b-lockfile-cap`; Opus reviewed `efc5e3e`: PASS; follow-up commit under re-review)
 - Depends on: T-015
 - Human review: no
 - Build: foundational (Opus), hostile-input sizes (Sreeram, from session 2's T-015 notes, 2026-11-29). Discovery caps every file at 1 MiB (ARCHITECTURE §4), but real lockfiles are larger and T-015's parser accepts up to 16 MiB. Let the known lockfile names (`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`) through up to 16 MiB, matching the parser's cap; every other file keeps 1 MiB. The name is matched on the file's own name, never on its path or content.
@@ -240,7 +240,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-015c · Guard test: no bidi or zero-width characters in any source file
 
-- Status: in review (branch `t-015c-bidi-guard`; Sonnet reviews)
+- Status: done (PR #31, `fb4214d`, 2026-12-05)
 - Depends on: none
 - Human review: no
 - Build: a test that fails when any tracked text file (`git ls-files`: source, tests, YAML, JSON, Markdown, fixtures that aren't deliberately hostile) contains a bidirectional control (U+202A to U+202E, U+2066 to U+2069, U+200E, U+200F, U+061C), a zero-width or invisible character (U+200B to U+200D, U+2060, U+FEFF outside a file's first position, the other default-ignorable code points) or a lone surrogate: the "Trojan Source" attack (Sreeram, from session 2's notes, 2026-11-29). Session 2 found that Biome and the file tool turn `\u` escapes into literal invisible characters, so tests that need such characters build them from code points (as `render.test.ts` does).

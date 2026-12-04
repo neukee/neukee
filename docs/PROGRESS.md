@@ -6,10 +6,10 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
 
 - **Last updated:** 2026-12-05.
 - **Start next session with:** `git status` first, then `/status`. Reconcile any uncommitted work before `/next` (Sreeram, 2026-11-23).
-- **Branches and worktrees:** `main` at `3446963`. `../neukee-wt/t-015c` (`t-015c-bidi-guard`, PR #31). `../neukee-wt/docs-sync` on `docs-sync/2026-11-26b`. Session 2 was idle from 2026-12-01; it got the T-021 brief on 2026-12-05 and builds in `../neukee-wt/t-021`.
-- **Last finished:** three merges since Nov 27: T-033c (PR #25, `fe5894e`: `engines.node` selects the runtime on Vercel, Heroku and DigitalOcean buildpacks; ADR-023), T-005d (PR #30, `f61ddf8`: a dropped negation fails open, a NUL byte counts as dropped) and T-015 (PR #29, `3446963`, session 2's package-lock.json reader; design choices in ADR-025). Dependabot #26 and #27 merged. Launch moved to Tue Dec 15 (ADR-024). MVP: 17 of 35 launch tasks done (48%; counted by `Status: done` over Phases 0 to 4, T-027 excluded).
-- **In progress:** session 1: T-015c (guard test: no bidi, invisible or invalid-UTF-8 characters in tracked files; PR #31, Sonnet PASS at `80aa908`, waiting for CodeRabbit). Session 2: T-021 (AST infrastructure, with the `oxc-parser` 0.160.0 bump that supersedes Dependabot #28; Opus reviews).
-- **Exact next step:** merge #31 when CodeRabbit is clean, then T-015b (known lockfiles up to 16 MiB; foundational, Opus), then T-016 (the pnpm reader; T-020 depends on it and on T-015), then T-020, as Sreeram ordered on 2026-12-05 (T-016 inserted because of that dependency). T-033d (Stryker `process.chdir`), T-019 and T-032 follow; the T-050 validation prep (every row of the chat's answer key verified first) has to start by Dec 8 for the Dec 14 checkpoint. Merge session 2's T-021 PR when it arrives (Sreeram confirms: dependency bump).
+- **Branches and worktrees:** `main` at `fb4214d`. `../neukee-wt/t-015b` (`t-015b-lockfile-cap`, PR to open once the Opus re-review passes). `../neukee-wt/docs-sync` on `docs-sync/2026-11-26b`. Session 2 was idle from 2026-12-01; it got the T-021 brief on 2026-12-05 and builds in `../neukee-wt/t-021`.
+- **Last finished:** four merges since Nov 27: T-033c (PR #25, `fe5894e`: `engines.node` selects the runtime on Vercel, Heroku and DigitalOcean buildpacks; ADR-023), T-005d (PR #30, `f61ddf8`: a dropped negation fails open, a NUL byte counts as dropped) and T-015 (PR #29, `3446963`, session 2's package-lock.json reader; design choices in ADR-025). Dependabot #26 and #27 merged. Launch moved to Tue Dec 15 (ADR-024). T-015c (PR #31, `fb4214d`, the hidden-character guard) followed the same day. MVP: 18 of 35 launch tasks done (51%; counted by `Status: done` over Phases 0 to 4, T-027 excluded).
+- **In progress:** session 1: T-015b (known lockfiles up to 16 MiB; Opus PASS at `efc5e3e`, its follow-up commit under re-review; ADR-015 bullet refers to ADR-025, so #32 merges first). Session 2: T-021 (AST infrastructure, with the `oxc-parser` 0.160.0 bump that supersedes Dependabot #28; Opus reviews).
+- **Exact next step:** open the T-015b PR once the Opus re-review passes (and #32 is merged), then T-016 (the pnpm reader; T-020 depends on it and on T-015), then T-020, as Sreeram ordered on 2026-12-05 (T-016 inserted because of that dependency). T-033d (Stryker `process.chdir`), T-019 and T-032 follow; the T-050 validation prep (every row of the chat's answer key verified first) has to start by Dec 8 for the Dec 14 checkpoint. Merge session 2's T-021 PR when it arrives (Sreeram confirms: dependency bump).
 - **Standing instructions (Sreeram) not in CLAUDE.md:**
   - At the start of each task, say in one line whether it's foundational (Sreeram uses Opus) or routine (he switches to Sonnet).
   - Every catalog-entry PR summary gives the official source URL and the single sentence from it that justifies the rule.
@@ -24,7 +24,7 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
   - NEWKEY: a live US trademark that sounds like "Neukee" when said as "new-key". Decide the pronunciation and check the registration details before the T-053 trademark search.
   - REVIEW-QUEUE rows that need a person (the residual races, a depth cap for deep trees on Windows, a CI `timeout-minutes`, the `pnpm audit` advisories, the T-005b path-ordering nit).
 - **`/checkpoint`:** Sreeram runs it on Saturday, Nov 28, after the thin path (2026-11-24).
-- **Next dated checkpoint:** Dec 14, scanner runs on 10 public repos (9 days). Launch Tuesday, Dec 15 (10 days, ADR-024). 18 launch tasks remain: about 1.8 a day needed against about 1.2 recently, so the Dec 14 checkpoint is at risk by roughly 2 to 5 days. Options were given to Sreeram on 2026-12-05.
+- **Next dated checkpoint:** Dec 14, scanner runs on 10 public repos (9 days). Launch Tuesday, Dec 15 (10 days, ADR-024). 17 launch tasks remain: about 1.7 a day needed against about 1.2 recently, so the Dec 14 checkpoint is at risk by roughly 2 to 5 days. Options were given to Sreeram on 2026-12-05.
 
 ## Dated checkpoints
 
@@ -90,15 +90,15 @@ One row per finished task. Size: S (under 1 session), M (1–2 sessions), L (3+)
 
 Sreeram's notes and each session's summary. Newest first.
 
-### 2026-12-05 · #29 and #30 merged; T-015c in review; Dec 15 recorded; T-021 handed to session 2
+### 2026-12-05 · #29, #30 and #31 merged; Dec 15 recorded; T-021 handed to session 2
 
-- **Merged:** #25 (T-033c, `fe5894e`), #30 (T-005d, `f61ddf8`) and #29 (T-015, `3446963`) under the standing approval and Sreeram's confirmation of the `fast-check` dev dependency. Dependabot #26 and #27 merged earlier (Dec 1); #28 (`oxc-parser` 0.160.0) is held and superseded by T-021's first commit.
+- **Merged:** #25 (T-033c, `fe5894e`), #30 (T-005d, `f61ddf8`), #29 (T-015, `3446963`) and #31 (T-015c, `fb4214d`, Sonnet PASS at the head `12b6b57`) under the standing approval and Sreeram's confirmation of the `fast-check` dev dependency. Dependabot #26 and #27 merged earlier (Dec 1); #28 (`oxc-parser` 0.160.0) is held and superseded by T-021's first commit.
 - **Sreeram decided:**
   - Launch moves to Tuesday, Dec 15, full scope, no quality cuts; the checkpoint becomes Dec 14 (ADR-024, decided 2026-11-30, confirmed 2026-12-01). `CLAUDE.md` line 3 and the merge-steps rule (run `gh pr merge` only from the main checkout) approved on 2026-12-05.
   - Order: merge #29 and write ADR-025; give session 2 its T-021 brief (session 2 had been idle since Dec 1); then #31 under standing approval, T-015b, T-020.
   - Anything that waits on him over 12 hours goes at the top of the message as "BLOCKED ON YOU".
 - **Reviews:** T-015c took three Sonnet rounds: the guard skipped a tracked file whose name is not valid UTF-8 or starts with U+FEFF (a bypass), and the BOM, exception and symlink rules were not pinned by tests. The guard also found literal bidi characters in `packages/core/src/validate.test.ts` (now escapes).
-- **Date risk:** 18 launch tasks remain with 10 days to launch and 9 to the Dec 14 checkpoint; options in the report to Sreeram.
+- **Date risk:** 17 launch tasks remain with 10 days to launch and 9 to the Dec 14 checkpoint; options in the report to Sreeram.
 - **Thin-path results moved out of the repository:** the "Thin-path scans" section of `docs/VALIDATION.md` (internal until launch, Sreeram 2026-11-23) sat on this public repository's docs-sync branch since Nov 27; CodeRabbit flagged it on PR #32. It is removed from the PR and kept in `/Users/saivenu2312/code/neukee-private/`, outside the repository. The commit `dd73fee` is still in the PR's history on GitHub; removing it needs a force-push, which needs Sreeram's approval (asked in the 2026-12-05 report).
 - **Not changed:** `.claude/skills/checkpoint/SKILL.md` line 14 still says "December 8 launch (validation checkpoint December 7)": changes under `.claude/` need Sreeram's explicit approval, which covered `CLAUDE.md` only.
 
