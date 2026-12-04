@@ -379,13 +379,24 @@ describe("hidden characters", () => {
       expect(check(folder, ["link.ts"])).toEqual([]);
     });
 
-    it("does not read through a folder that is a symlink, so a tracked path cannot reach outside", () => {
-      mkdirSync(join(outside, "dir"), { recursive: true });
+    it("does not read through a folder that is a symlink, at any depth", () => {
+      mkdirSync(join(outside, "dir", "deeper"), { recursive: true });
       writeFileSync(join(outside, "dir", "inside.ts"), `x${at(0x200b)}\n`);
+      writeFileSync(join(outside, "dir", "deeper", "inside.ts"), `x${at(0x200b)}\n`);
+      mkdirSync(join(folder, "real"), { recursive: true });
       // A junction needs no privilege on Windows, and lstat still reports it as a symlink.
       symlinkSync(join(outside, "dir"), join(folder, "linked-folder"), "junction");
+      symlinkSync(join(outside, "dir"), join(folder, "real", "linked-folder"), "junction");
       expect(lstatSync(join(folder, "linked-folder")).isSymbolicLink()).toBe(true);
-      expect(check(folder, ["linked-folder/inside.ts"])).toEqual([]);
+      // The link as the first folder, as the second, and a real folder below either.
+      expect(
+        check(folder, [
+          "linked-folder/inside.ts",
+          "linked-folder/deeper/inside.ts",
+          "real/linked-folder/inside.ts",
+          "real/linked-folder/deeper/inside.ts",
+        ]),
+      ).toEqual([]);
     });
 
     it("reports every occurrence, in file and line order", () => {
