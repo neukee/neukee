@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Diagnostic } from "@neukee/core";
+import { afterEach, describe, expect, it } from "vitest";
 import { type ParsedSource, type Position, parseSource, visitSource } from "./ast.js";
+import { discoverFiles } from "./discover.js";
 
 // Characters that would trip the repository's hidden-character guard are built from code points.
 const BOM = String.fromCharCode(0xfeff);
@@ -71,11 +77,14 @@ describe("parseSource: which files, and in which language", () => {
   });
 
   it("applies the module rules of the extension", () => {
-    // .cjs is CommonJS (no import), .mjs and .mts are modules.
-    expect(parse("a.cjs", "import a from 'a';").source).toBeUndefined();
+    // .cjs and .cts are CommonJS: no import in .cjs, no top-level await in either.
     expect(parse("a.cjs", "import a from 'a';").diagnostics).toHaveLength(1);
-    expect(parse("a.mjs", "import a from 'a';").source).toBeDefined();
-    expect(parse("a.mts", "import a from 'a'; export {};").source).toBeDefined();
+    expect(parse("a.cjs", "await 1;").diagnostics).toHaveLength(1);
+    expect(parse("a.cts", "await 1;").diagnostics).toHaveLength(1);
+    // The other extensions take module code.
+    for (const path of ["a.mjs", "a.js", "a.mts", "a.ts"]) {
+      expect(parse(path, "import a from 'a'; await a;").diagnostics).toEqual([]);
+    }
   });
 
   it("skips any other extension without a diagnostic, whatever the content", () => {
@@ -106,7 +115,7 @@ describe("parseSource: a file that doesn't parse", () => {
         {
           level: "warning",
           message:
-            "Syntax error at line 1, column 19 (Unexpected token), so this file was skipped and findings in it are missing.",
+            "Syntax error at line 1, column 19, so this file was skipped and findings in it are missing.",
           file: "src/broken.ts",
         },
       ],
@@ -117,7 +126,7 @@ describe("parseSource: a file that doesn't parse", () => {
     const { diagnostics } = parse("a.js", "x = /a/zz;");
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]?.message).toMatch(
-      /^Syntax error at line 1, column \d+ \(.+\), plus 2 more, so this file was skipped/,
+      /^Syntax error at line 1, column \d+, plus 2 more, so this file was skipped/,
     );
   });
 
@@ -136,19 +145,22 @@ describe("parseSource: a file that doesn't parse", () => {
     expect(where(`${BOM}let 1x;`)).toEqual(["1", "6"]);
   });
 
-  it("copies no control or bidi character from the file into the message", () => {
-    // The parser quotes the character it can't read; a report must not carry it.
-    for (const bad of [CONTROL, BIDI_OVERRIDE]) {
-      const message = parse("a.ts", `const x = ${bad};`).diagnostics[0]?.message ?? "";
-      expect(message).toMatch(/^Syntax error at line 1, column 11 \(Invalid Character `\?`\)/);
-      expect(message).not.toContain(bad);
-    }
-    for (const result of [
-      parse("a.ts", `const ${"a".repeat(5000)} = ;`),
-      parse("a.ts", `let ${BIDI_OVERRIDE.repeat(300)};`),
+  it("says nothing of the file's content: the parser's own text can quote it", () => {
+    // oxc names the character, identifier or JSX tag it chokes on; a report must not carry it.
+    // Built from parts: whole, it looks like a live Stripe key to a secret scanner.
+    const secret = ["sk", "live", "51HxQabcdefSECRET0123456789"].join("_");
+    for (const content of [
+      `const x = ${CONTROL};`,
+      `const x = ${BIDI_OVERRIDE};`,
+      `x = <${secret}></b>;`,
+      `x = /a/${secret};`,
+      `const ${"a".repeat(5000)} = ;`,
     ]) {
-      expect(result.diagnostics[0]?.message.length).toBeLessThan(300);
-      expect(result.diagnostics[0]?.message).toMatch(/^[\x20-\x7e]*$/);
+      const { diagnostics } = parse("a.ts", content);
+      expect(diagnostics).toHaveLength(1);
+      expect(diagnostics[0]?.message).toMatch(
+        /^Syntax error at line 1, column \d+(, plus \d+ more)?, so this file was skipped and findings in it are missing\.$/,
+      );
     }
   });
 
@@ -212,9 +224,10 @@ describe("parseSource: hostile and unusual input", () => {
     ]);
   });
 
-  it("survives nesting that crashes the parser process, in every kind of bracket", () => {
+  it("survives brackets nested deep enough to crash the parser process, of every kind", () => {
     // Each of these is a few hundred KB, far under the 1 MiB file cap. Without the guard the
-    // parser overflows its stack and the whole process dies, which no try/catch can stop.
+    // parser overflows its stack and the whole process dies, which no try/catch can stop. The
+    // guard counts brackets, so it doesn't stop an attacker who hides closers in strings.
     for (const [open, close] of [
       ["(", ")"],
       ["[", "]"],
@@ -232,12 +245,12 @@ describe("parseSource: hostile and unusual input", () => {
   });
 
   it("counts only brackets still open: closers first don't make room for more", () => {
-    const content = `${")".repeat(10_000)}${"(".repeat(400)}1${")".repeat(400)}`;
-    expect(parse("a.js", content).diagnostics[0]?.message).toMatch(/^Syntax error/);
-    // And 400 open brackets after any number of closed pairs are still within the limit.
-    expect(
-      parse("a.js", `${"(1);".repeat(10_000)}${"(".repeat(400)}1${")".repeat(400)};`).source,
-    ).toBeDefined();
+    // 10,000 closers don't bring the count below zero, so 501 open brackets still exceed the limit.
+    const deep = `${")".repeat(10_000)}${"(".repeat(501)}1${")".repeat(501)}`;
+    expect(parse("a.js", deep).diagnostics[0]?.message).toMatch(/^This file nests code more than/);
+    // And closed pairs before them don't count either.
+    const closed = `${"(1);".repeat(10_000)}${"(".repeat(500)}1${")".repeat(500)};`;
+    expect(parse("a.js", closed).source).toBeDefined();
   });
 });
 
@@ -321,7 +334,7 @@ describe("visitSource", () => {
 
   it("turns an AST too deep to walk into a diagnostic instead of throwing", () => {
     // No brackets, so the nesting guard doesn't apply and the parser copes; the walk can't.
-    const source = parsed("deep.js", `x = ${"1+".repeat(20_000)}1;`);
+    const source = parsed("deep.js", `x = a${".b".repeat(8000)};`);
     expect(visitSource(source, { Identifier: () => undefined })).toEqual([
       {
         level: "warning",
@@ -330,6 +343,16 @@ describe("visitSource", () => {
         file: "deep.js",
       },
     ]);
+  });
+
+  it("calls a RangeError that isn't a stack overflow a failure, not a deep tree", () => {
+    const source = parsed("a.js", "a;");
+    const [diagnostic] = visitSource(source, {
+      Identifier() {
+        throw new RangeError("Invalid array length");
+      },
+    });
+    expect(diagnostic?.level).toBe("error");
   });
 
   it("turns a failing visitor into a diagnostic, without its message", () => {
@@ -345,6 +368,77 @@ describe("visitSource", () => {
         message: "Checking this file failed, so some of its code was not checked.",
         file: "a.js",
       },
+    ]);
+  });
+});
+
+describe("a repository's source files", () => {
+  const fixture = fileURLToPath(new URL("../../../fixtures/repos/sources/", import.meta.url));
+  const roots: string[] = [];
+  afterEach(() => {
+    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+  });
+
+  function tempRepo(files: Array<[path: string, content: string]>): string {
+    const root = mkdtempSync(join(tmpdir(), "neukee-ast-"));
+    roots.push(root);
+    for (const [path, content] of files) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), content);
+    }
+    return root;
+  }
+
+  /** What a scan will do with every file discovery hands over: which parse, which are reported. */
+  function parseRepo(root: string): { parsed: string[]; diagnostics: Diagnostic[] } {
+    const parsed: string[] = [];
+    const diagnostics: Diagnostic[] = [];
+    for (const event of discoverFiles(root)) {
+      if (event.type !== "file") continue;
+      const result = parseSource(event.file);
+      if (result.source !== undefined) parsed.push(event.file.path);
+      diagnostics.push(...result.diagnostics);
+    }
+    return { parsed, diagnostics };
+  }
+
+  it("reports a file with a syntax error, skips only it, and parses the rest", () => {
+    // Fixture bytes: src/broken.ts has its error on line 3 at the `;` (column 23), and
+    // crlf/broken.js, written with CRLF line endings, on line 3 at the `(` (column 10).
+    expect(parseRepo(fixture)).toEqual({
+      parsed: ["src/Page.tsx", "src/good.ts", "src/legacy.js", "types/globals.d.ts"],
+      diagnostics: [
+        {
+          level: "warning",
+          message:
+            "Syntax error at line 3, column 10, plus 1 more, so this file was skipped and findings in it are missing.",
+          file: "crlf/broken.js",
+        },
+        {
+          level: "warning",
+          message:
+            "Syntax error at line 3, column 23, so this file was skipped and findings in it are missing.",
+          file: "src/broken.ts",
+        },
+      ],
+    });
+  });
+
+  it("gives the same result whatever order the files were made in", () => {
+    const files: Array<[string, string]> = [
+      ["b/broken.ts", "const = ;"],
+      ["a/broken.js", "function ("],
+      ["c/ok.ts", "export const ok = 1;"],
+      ["d/also-broken.tsx", "<div"],
+      ["e/notes.txt", "not code"],
+    ];
+    const forward = parseRepo(tempRepo(files));
+    expect(parseRepo(tempRepo([...files].reverse()))).toEqual(forward);
+    expect(forward.parsed).toEqual(["c/ok.ts"]);
+    expect(forward.diagnostics.map((d) => d.file)).toEqual([
+      "a/broken.js",
+      "b/broken.ts",
+      "d/also-broken.tsx",
     ]);
   });
 });

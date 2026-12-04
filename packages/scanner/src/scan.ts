@@ -1,6 +1,5 @@
 import { statSync } from "node:fs";
 import type { CatalogEntry, Diagnostic, ReportTarget, ScanReport } from "@neukee/core";
-import { parseSource } from "./ast.js";
 import { discoverFiles } from "./discover.js";
 import { sortAndDedupe, sortDiagnostics } from "./report.js";
 import { declaredValue, runtimeFindings } from "./runtime-findings.js";
@@ -40,8 +39,6 @@ export function scan(
         const read = readRuntimeSources(event.file);
         declarations.push(...read.declarations);
         diagnostics.push(...read.diagnostics);
-        // The AST isn't used yet: the first detector that needs it (T-022) takes it from here.
-        diagnostics.push(...parseSource(event.file).diagnostics);
         const dir = packageDirOf(event.file.path);
         if (dir !== undefined) packageDirs.push(dir);
         break;

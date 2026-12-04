@@ -57,7 +57,6 @@ describe("parseSource when the parser misbehaves", () => {
       { errors: null, program },
       { errors: [null], program },
       { errors: [42], program },
-      { errors: [{ message: 7, labels: [] }], program },
     ]) {
       expect(parseWith(bad)).toEqual(FAILED);
     }
@@ -80,8 +79,7 @@ describe("parseSource when the parser misbehaves", () => {
   });
 
   it("gives no position when the error has no usable label", () => {
-    const message =
-      "Syntax error (Unexpected token), so this file was skipped and findings in it are missing.";
+    const message = "Syntax error, so this file was skipped and findings in it are missing.";
     for (const labels of [
       [],
       "none",
@@ -106,16 +104,21 @@ describe("parseSource when the parser misbehaves", () => {
       errors: [{ message: "Unexpected end", labels: [{ start: 5 }] }],
       program,
     });
-    expect(diagnostics[0]?.message).toMatch(/^Syntax error at line 2, column 3 \(Unexpected end\)/);
+    expect(diagnostics[0]?.message).toMatch(/^Syntax error at line 2, column 3, so this file was/);
   });
 
-  it("keeps only printable ASCII of a message and cuts it short", () => {
+  it("never repeats the parser's own text", () => {
     const { diagnostics } = parseWith({
-      errors: [{ message: `bad ${BIDI_OVERRIDE}\n\t${"x".repeat(1000)}`, labels: [] }],
+      errors: [{ message: `bad ${BIDI_OVERRIDE} sk_live_SECRET`, labels: [{ start: 0 }] }],
       program,
     });
-    const message = diagnostics[0]?.message ?? "";
-    expect(message).toMatch(/^Syntax error \(bad \?\?\?x+\.\.\.\), so this file was skipped/);
-    expect(message.length).toBeLessThan(250);
+    expect(diagnostics).toEqual([
+      {
+        level: "warning",
+        message:
+          "Syntax error at line 1, column 1, so this file was skipped and findings in it are missing.",
+        file: "a.ts",
+      },
+    ]);
   });
 });

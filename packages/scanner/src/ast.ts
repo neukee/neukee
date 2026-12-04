@@ -8,9 +8,15 @@ import {
 } from "oxc-parser";
 
 /**
- * Source files as ASTs (T-021, docs/SPEC-SCANNER.md §2.4). Source files are hostile (ARCHITECTURE
- * §7), and the parser is native code: its output is checked here before anything relies on it, and
- * nothing in this file throws. A file that can't be parsed becomes one diagnostic and is skipped.
+ * Source files as ASTs (T-021, docs/SPEC-SCANNER.md §2.4). The output of the parser is checked here
+ * before anything relies on it, and nothing in this file throws: a file that can't be parsed
+ * becomes one diagnostic and is skipped.
+ *
+ * Nothing calls this on a scanned repository yet, on purpose. The parser is native code run in
+ * the scanner's own process, and hostile input can end that process: deep nesting overflows its
+ * stack, and many recoverable errors, worst on one long line, exhaust memory (`x=1_;` repeated:
+ * 60 KB took 2 GB, 125 KB aborted node). Neither can be caught. `scan()` calls `parseSource` only
+ * once parsing runs in a child process that can be killed (decided 2026-12-05, before T-022).
  */
 
 export interface Position {
@@ -22,7 +28,10 @@ export interface Position {
 
 export interface ParsedSource {
   path: string;
-  /** Node offsets (`start`, `end`) are UTF-16 indexes into the file's content. */
+  /**
+   * Node offsets (`start`, `end`) are UTF-16 indexes into the file's content. Names, literals and
+   * JSX text in the tree are the file's own content: a detector must not copy them into a message.
+   */
   program: Program;
   /** Where an offset of the file is; undefined for a number that isn't one. */
   positionAt(offset: number): Position | undefined;
@@ -35,37 +44,42 @@ export interface SourceParse {
 }
 
 /**
- * The parser overflows its native stack on deeply nested input, which ends the whole process;
- * no try/catch can stop that. A guess at where it happens: about 4,000 levels of `(` or `${` on a
- * default 8 MiB stack, so a file this deep is skipped first. Real code stays far below: the
- * deepest of 8,471 files in a pnpm store, a bundle, had 250. The guard counts brackets and nothing
- * else, so deep nesting of other kinds (JSX tags, `a?b:`, `!!!`) still reaches the parser.
+ * A guard against accidents, not against an attacker. The parser overflows its native stack on
+ * deeply nested input, which ends the whole process. On an 8 MiB stack that takes about 4,000
+ * levels of `${`, 3,000 of function and arrow bodies, and 8,000 of `(`. Real code stays far
+ * below: the deepest of 8,471 files in a pnpm store, a bundle, had 250. The count includes
+ * brackets inside strings, comments and regular expressions, so a closer hidden there cancels a
+ * real opener, and other kinds of nesting (JSX tags, `a?b:`, `!!!`) aren't counted at all. On a
+ * smaller stack the parser fails at fewer levels.
  */
 const MAX_NESTING = 500;
-const MAX_REASON_CHARS = 100;
 
-// Parser options by file name, longest suffix first. Giving `lang` turns off the parser's own guess
-// from the name, so each row says what it needs:
-// - .js, .mjs and .cjs are parsed as JSX, since React and Next.js projects put JSX in them;
+// Parser options by file name. Giving `lang` turns off the parser's own guess from the name, so
+// each row says what it needs:
+// - .js, .jsx, .mjs and .cjs are parsed as JSX, since React and Next.js projects put JSX in them;
 // - declaration files are "dts", where `export const a: number;` is valid and in a .ts file isn't;
-// - no source type for .cts, which TypeScript lets use ES module syntax.
+// - .cjs and .cts are CommonJS, as the parser itself would guess (no top-level `await`).
+// The `.d.*` rows come first so that they win over `.ts`, `.mts` and `.cts`.
+const JSX: ParserOptions = { lang: "jsx" };
+const COMMONJS: ParserOptions = { sourceType: "commonjs" };
 const LANGUAGES: ReadonlyArray<readonly [suffix: string, options: ParserOptions]> = [
   [".d.ts", { lang: "dts" }],
-  [".d.mts", { lang: "dts", sourceType: "module" }],
+  [".d.mts", { lang: "dts" }],
   [".d.cts", { lang: "dts" }],
   [".ts", { lang: "ts" }],
   [".tsx", { lang: "tsx" }],
-  [".mts", { lang: "ts", sourceType: "module" }],
-  [".cts", { lang: "ts" }],
-  [".js", { lang: "jsx" }],
-  [".jsx", { lang: "jsx" }],
-  [".mjs", { lang: "jsx", sourceType: "module" }],
-  [".cjs", { lang: "jsx", sourceType: "commonjs" }],
+  [".mts", { lang: "ts" }],
+  [".cts", { lang: "ts", ...COMMONJS }],
+  [".js", JSX],
+  [".jsx", JSX],
+  [".mjs", JSX],
+  [".cjs", { ...JSX, ...COMMONJS }],
 ];
 
 /**
  * Parses a file's content, which discovery has already read and capped. Any extension that isn't
- * a source file is skipped without a diagnostic.
+ * a source file is skipped without a diagnostic. The message says where the first error is, and
+ * never quotes the parser's own text: it can carry the file's content.
  */
 export function parseSource(file: { path: string; content: string }): SourceParse {
   const path = file.path.toLowerCase();
@@ -92,23 +106,24 @@ export function parseSource(file: { path: string; content: string }): SourcePars
   try {
     const result = parseSync(file.path, file.content, options);
     const errors: unknown = result.errors;
-    const program: unknown = result.program;
     if (!Array.isArray(errors)) return failed();
     if (errors.length > 0) {
-      const first = readError(errors[0], file.content.length);
-      if (first === undefined) return failed();
-      const at = first.start === undefined ? undefined : positionAt(first.start);
+      const first: unknown = errors[0];
+      if (!isRecord(first)) return failed();
+      const label: unknown = Array.isArray(first.labels) ? first.labels[0] : undefined;
+      const start = isRecord(label) && typeof label.start === "number" ? label.start : undefined;
+      const at = start === undefined ? undefined : positionAt(start);
       const where = at === undefined ? "" : ` at line ${at.line}, column ${at.column}`;
       const more = errors.length > 1 ? `, plus ${errors.length - 1} more` : "";
       return skipped(
         "warning",
-        `Syntax error${where} (${first.reason})${more}, so this file was skipped and findings in it are missing.`,
+        `Syntax error${where}${more}, so this file was skipped and findings in it are missing.`,
       );
     }
+    const program: unknown = result.program;
     if (!isProgram(program)) return failed();
     return { source: { path: file.path, program, positionAt }, diagnostics: [] };
   } catch {
-    // Not the error's message: it can quote the file.
     return failed();
   }
 }
@@ -123,24 +138,23 @@ export function visitSource(source: ParsedSource, visitor: VisitorObject): Diagn
     new Visitor(visitor).visit(source.program);
     return [];
   } catch (error) {
-    // A RangeError is the stack running out on a very deep tree: about 1,400 levels of nested
-    // objects, and some thousands of operators in a row, which no bracket count can see.
-    return error instanceof RangeError
-      ? [
-          {
+    // The JavaScript stack running out on a very deep tree: about 1,400 levels of nested objects,
+    // and a few thousand operators in a row, which the bracket count doesn't see.
+    const tooDeep = error instanceof RangeError && /call stack/i.test(error.message);
+    return [
+      tooDeep
+        ? {
             level: "warning",
             message:
               "This file is nested too deeply to walk completely, so some of its code was not checked.",
             file: source.path,
-          },
-        ]
-      : [
-          {
+          }
+        : {
             level: "error",
             message: "Checking this file failed, so some of its code was not checked.",
             file: source.path,
           },
-        ];
+    ];
   }
 }
 
@@ -168,31 +182,6 @@ function nestsTooDeep(content: string): boolean {
     }
   }
   return false;
-}
-
-/**
- * The first error's reason, safe to put in a report, and the offset of its first label when that
- * is an offset into the file. The reason can quote the file ("Invalid Character `...`"), so only
- * printable ASCII is kept, and it is cut short.
- */
-function readError(
-  error: unknown,
-  length: number,
-): { reason: string; start: number | undefined } | undefined {
-  if (!isRecord(error) || typeof error.message !== "string") return undefined;
-  const text =
-    error.message.length > MAX_REASON_CHARS
-      ? `${error.message.slice(0, MAX_REASON_CHARS)}...`
-      : error.message;
-  const label: unknown = Array.isArray(error.labels) ? error.labels[0] : undefined;
-  const start = isRecord(label) ? label.start : undefined;
-  return {
-    reason: text.replace(/[^\x20-\x7e]/g, "?"),
-    start:
-      typeof start === "number" && Number.isInteger(start) && start >= 0 && start <= length
-        ? start
-        : undefined,
-  };
 }
 
 /** Only what this module relies on is checked: that there is a program with a body. */
