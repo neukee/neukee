@@ -4,12 +4,12 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
 
 ## Resume here
 
-- **Last updated:** 2026-11-27, 19:30 IST.
+- **Last updated:** 2026-12-05.
 - **Start next session with:** `git status` first, then `/status`. Reconcile any uncommitted work before `/next` (Sreeram, 2026-11-23).
-- **Branches and worktrees:** `main` at `175caec`. Session 2: `../neukee-wt/t-015` (`t-015-npm-lockfile`). T-033c gets `../neukee-wt/t-033c`. `../neukee-wt/docs-sync` on `docs-sync/2026-11-26b`.
-- **Last finished:** T-033b (ship the catalog in `@neukee/cli`), merged as `175caec` (PR #24) under standing approval after five rounds of review (checkout-side lookup rule pinned, every catalog entry checked in the tarball, a symlink-safe copy script, a test that can't be skipped in CI). The packed-install and checkout tests ran without skips on both Windows jobs. MVP: 14 of 30 launch tasks done (47%). **Open for Sreeram: the preview check** (`npx https://pkg.pr.new/neukee/neukee/@neukee/cli@24 scan <a repository>`); I couldn't run it.
-- **In progress:** session 1: T-033c (catalog wording: `engines.node` selects the runtime on Vercel, Heroku and DigitalOcean App Platform; ADR-023; Sonnet review). Session 2: T-015 (npm lockfile parser; Opus reviews).
-- **Exact next step:** finish T-033c, then T-005d (dropped negations fail open; foundational, Opus). Merge session 2's T-015 PR when it reports one. Then the Dec 7 work: T-050 validation prep with the chat's answer key (every row verified first), T-032 (JSON and SARIF), T-054 docs, T-053.
+- **Branches and worktrees:** `main` at `3446963`. `../neukee-wt/t-015c` (`t-015c-bidi-guard`, PR #31). `../neukee-wt/docs-sync` on `docs-sync/2026-11-26b`. Session 2 was idle from 2026-12-01; it got the T-021 brief on 2026-12-05 and builds in `../neukee-wt/t-021`.
+- **Last finished:** three merges since Nov 27: T-033c (PR #25, `fe5894e`: `engines.node` selects the runtime on Vercel, Heroku and DigitalOcean buildpacks; ADR-023), T-005d (PR #30, `f61ddf8`: a dropped negation fails open, a NUL byte counts as dropped) and T-015 (PR #29, `3446963`, session 2's package-lock.json reader; design choices in ADR-025). Dependabot #26 and #27 merged. Launch moved to Tue Dec 15 (ADR-024). MVP: 17 of 35 launch tasks done (48%; counted by `Status: done` over Phases 0 to 4, T-027 excluded).
+- **In progress:** session 1: T-015c (guard test: no bidi, invisible or invalid-UTF-8 characters in tracked files; PR #31, Sonnet PASS at `80aa908`, waiting for CodeRabbit). Session 2: T-021 (AST infrastructure, with the `oxc-parser` 0.160.0 bump that supersedes Dependabot #28; Opus reviews).
+- **Exact next step:** merge #31 when CodeRabbit is clean, then T-015b (known lockfiles up to 16 MiB; foundational, Opus), then T-020, as Sreeram ordered on 2026-12-05. T-033d (Stryker `process.chdir`), T-016, T-019 and T-032 follow; the T-050 validation prep (every row of the chat's answer key verified first) has to start by Dec 8 for the Dec 14 checkpoint. Merge session 2's T-021 PR when it arrives (Sreeram confirms: dependency bump).
 - **Standing instructions (Sreeram) not in CLAUDE.md:**
   - At the start of each task, say in one line whether it's foundational (Sreeram uses Opus) or routine (he switches to Sonnet).
   - Every catalog-entry PR summary gives the official source URL and the single sentence from it that justifies the rule.
@@ -17,17 +17,14 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
   - Launch is Tue Dec 15 (Sreeram, 2026-11-30): full scope, no quality cuts, the validation checkpoint is Dec 14 (ADR-024). T-024 stays in place.
   - Claude in the chat works in parallel (Sreeram, 2026-11-27): T-050 prep (the answer-key list of 10 to 20 real repositories with merged Next 16 / Node 24 to 26 upgrades and what broke), official-source research for the remaining catalog rules, and first drafts of the launch docs. It doesn't touch `packages/` or open code PRs; its work lands in `docs/validation/` and `docs/research/` on its own branch. **Check it before use**: a catalog entry still needs the official source fetched and read here (CLAUDE.md), and a validation answer must be checked against the repository.
   - **Two Claude Code sessions (Sreeram, 2026-11-27).** Session 1 (this one) is the only one that edits `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/REVIEW-QUEUE.md` and `docs/DECISIONS.md`, and the only one that merges. Session 2 builds T-015 in its own worktree (`../neukee-wt/t-015`) and puts decisions, questions and follow-ups in its PR description under "For Sreeram"; session 1 records them. Files session 2 avoids: `packages/cli`, `catalog/`, `CLAUDE.md`, `.claude/`, `.github/`, and the root `package.json` and `pnpm-lock.yaml` except for the `fast-check` dev dependency (ADR-007).
-- **Blocked / waiting on Sreeram:**
-  - Part B's merge confirmation (core type and schema change), when its PR is open.
-  - PR #21 (T-031 renderers): the paste test for the `@mention` finding (above), then the manual GitHub rendering check from T-031's done-when.
-  - T-033 decisions (REVIEW-QUEUE): one target per tool, a `--target next@16`-only scan running no Node.js check, a catalog without `runtime/*` rules giving a clean scan, and the published package not yet shipping `catalog/` (T-053).
-  - Approve updating `.claude/skills/next/SKILL.md` to the new rules. It still reviews before committing and updates PROGRESS, TASKS and REVIEW-QUEUE inside the task.
-  - The personal profile `Venu2328/Venu2328`: a PR that adds Neukee through its own `tools/build_assets.py`. Not started.
-  - Browser-only kit steps: org avatar and display name, the social preview image, pins, his profile's company and bio.
-  - REVIEW-QUEUE: the residual races; a depth cap for very deep trees on Windows; a CI `timeout-minutes`; the `pnpm audit` advisories; the T-005b path-ordering nit; `realpathSync` cost on deep trees.
+- **Blocked / waiting on Sreeram** (anything over 12 hours goes at the top of the message as "BLOCKED ON YOU", Sreeram 2026-12-05):
+  - The #24 preview check: `npx https://pkg.pr.new/neukee/neukee/@neukee/cli@24 scan <a repository>` (open since Nov 27).
+  - Approve updating `.claude/skills/next/SKILL.md` to the new rules, and `.claude/skills/checkpoint/SKILL.md` line 14 (it still says "December 8 launch (validation checkpoint December 7)"). Changes under `.claude/` need his explicit approval.
+  - Browser-only kit steps: org avatar and display name, the social preview image, pins, his profile's company and bio. The personal profile `Venu2328/Venu2328` PR (through its own `tools/build_assets.py`) is not started.
   - NEWKEY: a live US trademark that sounds like "Neukee" when said as "new-key". Decide the pronunciation and check the registration details before the T-053 trademark search.
+  - REVIEW-QUEUE rows that need a person (the residual races, a depth cap for deep trees on Windows, a CI `timeout-minutes`, the `pnpm audit` advisories, the T-005b path-ordering nit).
 - **`/checkpoint`:** Sreeram runs it on Saturday, Nov 28, after the thin path (2026-11-24).
-- **Next dated checkpoint:** Dec 7, scanner runs on 10 public repos (10 days). Launch Tuesday, Dec 8 (11 days). 17 launch tasks remain (12 of 29 done; T-033 is built and in review): about 1.5 a day needed against about 1 a day so far, so Dec 7 is still at risk by more than 3 days (flagged 2026-11-26). The thin path (`neukee scan` printing real findings on real repos) was met on Thu Nov 26.
+- **Next dated checkpoint:** Dec 14, scanner runs on 10 public repos (9 days). Launch Tuesday, Dec 15 (10 days, ADR-024). 18 launch tasks remain: about 1.8 a day needed against about 1.2 recently, so the Dec 14 checkpoint is at risk by roughly 2 to 5 days. Options were given to Sreeram on 2026-12-05.
 
 ## Dated checkpoints
 
@@ -85,10 +82,24 @@ One row per finished task. Size: S (under 1 session), M (1–2 sessions), L (3+)
 | 2026-11-27 | T-031  | L    | 1               | —             | done   | Terminal and markdown renderers, `--fail-on` logic, the coverage note. Reviewer (Sonnet): 5 rounds of CHANGES REQUIRED across invisible characters, per-field tests, and markdown that survives GitHub (code spans for values; an empty span, not a comment, in table cells). Sreeram's paste test drove the markdown rules. 254 source lines. PR #21 |
 | 2026-11-27 | T-033  | L    | 1               | —             | done   | The CLI in two PRs: part A (`neukee scan`, formats, `--output`, `--fail-on`, exit codes; reviews found a catalog-lookup bypass, a crash exiting 1, an `--output` symlink hole, then CodeRabbit's CWE-61 finding led to a real-path guard) and part B (Sreeram's target and catalog decisions and the `targets[].source` schema change, ADR-022). Reviewer (Sonnet) CHANGES REQUIRED several times, all fixed; sizes 328 and 132 source lines (Sreeram waived the first). PRs #22, #23 |
 | 2026-11-27 | T-033b | S    | 1               | —             | done   | The catalog ships in `@neukee/cli`: `pnpm build` copies `*.yaml` entries (symlink-safe allow-list) into `packages/cli/catalog`; a checkout reads the repository's catalog, an install its own; tests pack, unpack and scan, and check the checkout rule. Reviewer (Sonnet): CHANGES REQUIRED once, then PASS on three later commits; CodeRabbit: two Minor findings, both fixed. 32 source lines. PR #24 |
+| 2026-12-01 | T-033c | S    | 1               | —             | done   | `engines.node` selects the runtime on Vercel, Heroku and DigitalOcean (buildpack deployments); ADR-023. Reviewer (Sonnet): PASS at `c95de15` and `b2c0382`. CodeRabbit: four rounds; the third and fourth (Heroku Ruby buildpack, a range above the target) are in REVIEW-QUEUE for one small catalog-text PR before Dec 15. PR #25. |
+| 2026-12-01 | T-005d | M    | 1               | —             | done   | A `.gitignore` with a dropped negation fails open; a NUL-byte line counts as dropped (Sreeram, 2026-11-29). Reviewer (Opus): CHANGES REQUIRED twice (overstated scope, then three test gaps incl. the sibling side), then Sonnet PASS at `85c82d3`. 35 source lines. PR #30. |
+| 2026-12-01 | T-015  | L    | 1 (session 2)   | —             | done   | package-lock.json v2/v3 reader (`readNpmLockfile`), 266 source lines, 83 tests (8 property tests with fast-check 4.10.2). Reviewer (Opus): CHANGES REQUIRED twice (hand-written in-repo check, over the 300-line limit, missing tests), then PASS. Mutation score 98%. Design choices in ADR-025. Merged 2026-12-05 after Sreeram's confirmation (dev dependency). PR #29. |
 
 ## Daily log
 
 Sreeram's notes and each session's summary. Newest first.
+
+### 2026-12-05 · #29 and #30 merged; T-015c in review; Dec 15 recorded; T-021 handed to session 2
+
+- **Merged:** #25 (T-033c, `fe5894e`), #30 (T-005d, `f61ddf8`) and #29 (T-015, `3446963`) under the standing approval and Sreeram's confirmation of the `fast-check` dev dependency. Dependabot #26 and #27 merged earlier (Dec 1); #28 (`oxc-parser` 0.160.0) is held and superseded by T-021's first commit.
+- **Sreeram decided:**
+  - Launch moves to Tuesday, Dec 15, full scope, no quality cuts; the checkpoint becomes Dec 14 (ADR-024, decided 2026-11-30, confirmed 2026-12-01). `CLAUDE.md` line 3 and the merge-steps rule (run `gh pr merge` only from the main checkout) approved on 2026-12-05.
+  - Order: merge #29 and write ADR-025; give session 2 its T-021 brief (session 2 had been idle since Dec 1); then #31 under standing approval, T-015b, T-020.
+  - Anything that waits on him over 12 hours goes at the top of the message as "BLOCKED ON YOU".
+- **Reviews:** T-015c took three Sonnet rounds: the guard skipped a tracked file whose name is not valid UTF-8 or starts with U+FEFF (a bypass), and the BOM, exception and symlink rules were not pinned by tests. The guard also found literal bidi characters in `packages/core/src/validate.test.ts` (now escapes).
+- **Date risk:** 18 launch tasks remain with 10 days to launch and 9 to the Dec 14 checkpoint; options in the report to Sreeram.
+- **Not changed:** `.claude/skills/checkpoint/SKILL.md` line 14 still says "December 8 launch (validation checkpoint December 7)": changes under `.claude/` need Sreeram's explicit approval, which covered `CLAUDE.md` only.
 
 ### 2026-11-27 · #19 and #21 merged; T-033 split in two; targets carry their source
 
