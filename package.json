@@ -25,6 +25,7 @@
     "@stryker-mutator/vitest-runner": "^10.1.1",
     "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^5.1.2",
+    "fast-check": "4.10.2",
     "knip": "^6.48.0",
     "pkg-pr-new": "0.0.94",
     "publint": "^0.3.25",

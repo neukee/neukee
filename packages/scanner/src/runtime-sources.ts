@@ -231,22 +231,29 @@ function locate(text: string, outer: string, inner: string): number | undefined 
   return found;
 }
 
-/** Each member of the object opening at `open`: its decoded key and where its value starts. */
-function* objectMembers(text: string, open: number): Generator<{ key: string; value: number }> {
+/**
+ * Each member of the object opening at `open`: its decoded key, where its key starts and where its
+ * value starts. Also used by the package-lock.json reader (lockfile-npm.ts, T-015).
+ */
+export function* objectMembers(
+  text: string,
+  open: number,
+): Generator<{ key: string; keyOffset: number; value: number }> {
   if (text[open] !== "{") return;
   let i = skipSpace(text, open + 1);
   while (text[i] === '"') {
+    const keyOffset = i;
     const end = stringEnd(text, i);
     const key: unknown = JSON.parse(text.slice(i, end));
     i = skipSpace(text, end) + 1; // past ':'
     const value = skipSpace(text, i);
-    if (typeof key === "string") yield { key, value };
+    if (typeof key === "string") yield { key, keyOffset, value };
     i = skipSpace(text, valueEnd(text, value));
     if (text[i] === ",") i = skipSpace(text, i + 1);
   }
 }
 
-function skipSpace(text: string, from: number): number {
+export function skipSpace(text: string, from: number): number {
   let i = from;
   while (i < text.length && " \t\n\r".includes(text.charAt(i))) i++;
   return i;

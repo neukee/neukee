@@ -1,0 +1,9 @@
+{
+  "name": "@fixture/lib",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "bufferutil": "4.0.8",
+    "ms": "2.1.3"
+  }
+}

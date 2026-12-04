@@ -6,5 +6,6 @@ Small, hand-made sample repositories and files used by tests. Never copy real cu
 - `expected/<name>.json`: the golden report for `repos/<name>`, compared by `matchGolden`. Change one only on purpose, with the reason in the commit message and PROGRESS.
 - `rules/<rule-id>/positive/` — code that must produce the rule's finding.
 - `rules/<rule-id>/negative/` — similar code that must not.
+- `lockfiles/<manager>/<case>/`: lockfiles with the `package.json` files they were made from, for the lockfile parsers (T-015 onward). The npm ones are real `npm install --package-lock-only` output (npm 11, registry.npmjs.org, empty npm config); `v1`, `v2` and `v3` share one `package.json` and differ in `--lockfile-version` (1, 2 and 3); `workspaces` adds two workspace packages. `crlf/` is not npm output: it is the `v3` pair with every line ending changed to CRLF, and it stays byte-exact because of `.gitattributes`. To remake an npm one, run `npm install --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/ --lockfile-version=N` in a copy of its folder, with an empty `--userconfig` and `--globalconfig` so nothing from the machine leaks in, and keep the result.
 
 Fixtures are excluded from linting on purpose: some contain deliberately broken or outdated code.
