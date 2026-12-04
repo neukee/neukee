@@ -593,9 +593,9 @@ const BAD_PATTERN_VALUES: Record<string, string[]> = {
     "a\u007fb.ts",
     "a\u0085b.ts",
     "a\nb.ts",
-    "a b.ts",
-    "invoice‮txt.exe",
-    "src/⁦hidden⁩.ts",
+    "a\u2028b.ts",
+    "invoice\u202etxt.exe",
+    "src/\u2066hidden\u2069.ts",
   ],
   "an ISO 8601 date and time with a time zone": [
     "2026-11-22T12:00:00",
