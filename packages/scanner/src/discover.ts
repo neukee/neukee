@@ -28,10 +28,17 @@ import {
  */
 
 const MAX_FILE_BYTES = 1024 * 1024;
+/**
+ * Real lockfiles are larger than the file cap. These three names, matched on the entry's own name
+ * and never on a path or content, are read up to the lockfile parsers' cap instead (T-015b).
+ */
+const MAX_LOCKFILE_BYTES = 16 * 1024 * 1024;
+const LOCKFILE_NAMES = new Set(["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml"]);
 /** ADR-015 caps. Over a cap, a .gitignore's rules are skipped (fail open), never the scan. */
 const MAX_IGNORE_FILE_BYTES = 64 * 1024;
 const MAX_RULES_IN_FORCE = 2000;
 const SKIP_DIRECTORIES = new Set(["node_modules", ".next", "dist", "build", "coverage"]);
+const LOCKFILE_OVER_CAP = "This lockfile is larger than 16 MiB, so it was not read.";
 const INVALID_PATH = "Skipped a path invalid for report output.";
 const TOO_COSTLY =
   "Checking this path against .gitignore rules ran out of its work budget, so it was scanned.";
@@ -202,12 +209,19 @@ function* walk(
       continue;
     }
     if (yield* ignored(path, false, rules, scan)) continue;
-    const result = readFileOnce(root, absolutePath, MAX_FILE_BYTES);
+    const isLockfile = LOCKFILE_NAMES.has(entry.name);
+    const result = readFileOnce(
+      root,
+      absolutePath,
+      isLockfile ? MAX_LOCKFILE_BYTES : MAX_FILE_BYTES,
+    );
     if (result.kind === "file") {
       yield { type: "file", file: { path, content: result.content } };
     } else {
       yield { type: "skipped" };
       if (result.kind === "failed") yield warning("Could not read file.", path);
+      // A skipped lockfile hides every dependency from the scan, so say so (other files are just counted).
+      else if (result.kind === "too-large" && isLockfile) yield warning(LOCKFILE_OVER_CAP, path);
     }
   }
 }
