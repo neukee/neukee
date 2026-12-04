@@ -276,6 +276,26 @@ describe("discovery path races", () => {
     },
   );
 
+  // Only a lockfile that is too large gets the "larger than 16 MiB" warning, not any lockfile skipped.
+  it.skipIf(process.platform === "win32")(
+    "does not call a lockfile swapped for a FIFO too large",
+    async () => {
+      await setupRace();
+      race.target = join(race.nested, "package-lock.json");
+      await writeFile(race.target, "{}");
+      race.mode = "fifo";
+
+      const events = Array.from(discoverFiles(race.root));
+      expect(race.didSwap).toBe(true);
+      expect(pathsOf(events)).not.toContain("nested/package-lock.json");
+      expect(events.filter((event) => event.type === "skipped")).toHaveLength(1);
+      const messages = events.flatMap((event) =>
+        event.type === "diagnostic" ? [event.diagnostic.message] : [],
+      );
+      expect(messages.filter((message) => message.includes("16 MiB"))).toEqual([]);
+    },
+  );
+
   it("returns files in name order whatever order the file system lists them", async () => {
     await setupRace();
     await writeFile(join(race.root, "a.txt"), "a");

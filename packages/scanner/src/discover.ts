@@ -30,7 +30,7 @@ import {
 const MAX_FILE_BYTES = 1024 * 1024;
 /**
  * Real lockfiles are larger than the file cap. These three names, matched on the entry's own name
- * and never on a path or content, are read up to the lockfile parsers' cap instead (T-015b).
+ * and never on a path or content, are read up to the lockfile reader's cap instead (T-015b).
  */
 const MAX_LOCKFILE_BYTES = 16 * 1024 * 1024;
 const LOCKFILE_NAMES = new Set(["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml"]);
@@ -38,7 +38,8 @@ const LOCKFILE_NAMES = new Set(["package-lock.json", "npm-shrinkwrap.json", "pnp
 const MAX_IGNORE_FILE_BYTES = 64 * 1024;
 const MAX_RULES_IN_FORCE = 2000;
 const SKIP_DIRECTORIES = new Set(["node_modules", ".next", "dist", "build", "coverage"]);
-const LOCKFILE_OVER_CAP = "This lockfile is larger than 16 MiB, so it was not read.";
+const LOCKFILE_OVER_CAP =
+  "This lockfile is larger than 16 MiB, so it was not read and its dependencies were not checked.";
 const INVALID_PATH = "Skipped a path invalid for report output.";
 const TOO_COSTLY =
   "Checking this path against .gitignore rules ran out of its work budget, so it was scanned.";

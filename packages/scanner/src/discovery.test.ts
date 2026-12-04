@@ -456,7 +456,8 @@ describe("file discovery", () => {
   // up to 16 MiB, the lockfile parser's own cap (T-015b, ADR-015). The name is the directory
   // entry's own: never a path, a case variant or the content.
   const MIB = 1024 * 1024;
-  const LOCKFILE_OVER_CAP = "This lockfile is larger than 16 MiB, so it was not read.";
+  const LOCKFILE_OVER_CAP =
+    "This lockfile is larger than 16 MiB, so it was not read and its dependencies were not checked.";
 
   it.each(["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml"])(
     "reads %s in full above 1 MiB, up to 16 MiB, at any depth",
@@ -494,6 +495,7 @@ describe("file discovery", () => {
       "my-package-lock.json",
       "Package-Lock.json",
       "PNPM-LOCK.YAML",
+      " package-lock.json",
       "lockfile.json",
     ];
     for (const name of names) writeFileSync(join(root, name), Buffer.alloc(2 * MIB, 0x61));
