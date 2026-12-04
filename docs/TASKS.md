@@ -216,7 +216,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-015 · Lockfile: package-lock.json
 
-- Status: in review (session 2, PR #29, branch `t-015-npm-lockfile`; Opus PASS `c0e4d26`, Sonnet PASS `bd869da`; waiting for Sreeram's merge confirmation: new dev dependency fast-check)
+- Status: done (PR #29, `3446963`; design choices in ADR-025)
 - Depends on: T-005b
 - Human review: no
 - Build: v2/v3 `packages` map → resolved versions, direct vs transitive, `hasInstallScript`. Add `fast-check` (ADR-007) and property-based tests: the parser never throws on arbitrary input.

@@ -4,6 +4,22 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ---
 
+## ADR-025 · package-lock.json reader: design choices (T-015, 2026-12-05)
+
+- **Context:** T-015 (PR #29, built by session 2, merged as `3446963`) adds `readNpmLockfile` in `packages/scanner/src/lockfile-npm.ts`. It reads a `package-lock.json` (lockfileVersion 2 and 3, the `packages` map) into one `LockedPackage` per name and version. It is a pure function, not yet wired into `scan()` (T-019), and it never throws. These choices are not in the spec; session 2 listed them in the PR and Sreeram asked on 2026-11-29 that they be recorded here when it merged.
+- **Decision (session 2's build, reviewed on Opus, merged with Sreeram's approval 2026-12-05):**
+  - **Versions:** a `lockfileVersion` other than 2 or 3 gives a diagnostic and no packages, never a guess. Version 1 gets its own message (with advice), because older repositories still have it. A future v4 is one more branch plus fixtures.
+  - **One package per name and version.** `direct` and `hasInstallScript` are true if any install of that name and version is. `line` is the 1-based line of the first entry in the file that installs it (Sreeram's decision), found in the raw text and counting `\n` only, so CRLF and LF files agree; a one-line file gives 1. T-020 uses it for "the lockfile line".
+  - **Direct** means declared in `dependencies`, `devDependencies`, `optionalDependencies` or `peerDependencies` by the root project or by any repository folder a link entry points to (npm workspaces and `file:` folders), resolved the way Node resolves, nearest `node_modules` first. A link to a folder outside the repository does not count.
+  - **Workspace packages and linked folders are not in the output**, so a workspace with its own install script is not flagged. T-020 may want that.
+  - **Entries the parser cannot read** (names npm refuses, legacy names with `!'()*`, versions that are not semver, a git dependency whose `package.json` has no version, for which npm 11 writes no `version`) are counted in one warning and never echoed.
+  - **Bad input gives a diagnostic and never echoes the file:** not JSON (merge conflict, cut off), not an object, an unsupported `lockfileVersion`, no `packages` section, and larger than 16 MiB. A leading byte order mark, CRLF and tab indentation are accepted.
+  - **Hostile-input limits:** project folders capped at 8 levels and 256 characters so resolution stays linear; package names must follow npm's rules (ASCII, at most 214 characters); versions must be valid semver; `__proto__`, `constructor` and the like are plain keys; deep nesting does not overflow the stack.
+  - **Shape shared with T-016:** `LockedPackage` and `LockfileRead` are in `lockfile.ts`, so the pnpm reader returns the same type. The JSON position helpers stay in `runtime-sources.ts` (`objectMembers` and `skipSpace` are exported, and `objectMembers` also reports where each key starts); a shared module can wait for a third user.
+  - **`hasInstallScript: false` cannot say "this format records no install-script flag"** (npm lockfileVersion 1, perhaps pnpm 9). T-016 and T-020 must add that signal, since T-020's done-when asks for a diagnostic.
+  - **Dependency:** `fast-check` 4.10.2 as a dev dependency (ADR-007 intended it for T-015); it adds `pure-rand` 8.4.2, and neither has install scripts. It runs with random seeds and prints the seed of a failure; pin the seed in CI if a surprise red build becomes a problem.
+- **Consequences:** T-015b raises discovery's cap to 16 MiB for the known lockfile names (the parser accepts up to 16 MiB; discovery stops at 1 MiB). T-016 returns the same `LockedPackage`. T-019 wires the reader into `scan()`. T-020 reads `line`, `direct` and `hasInstallScript`, and decides on workspace install scripts. Three ideas that touch CI or review configuration are logged in REVIEW-QUEUE, not acted on.
+
 ## ADR-024 · Launch moves to Tuesday, Dec 15, with the full scope (2026-11-30)
 
 - **Context:** ADR-013 set launch for Tuesday, Dec 8 and the validation checkpoint for Dec 7. ADR-017 (2026-11-23) made Dec 15 the fallback: if the pace stayed more than 3 days behind, propose moving launch rather than cutting validation. PROGRESS (2026-11-26) recorded the pace at about 1 task a day against the 1.7 needed.
