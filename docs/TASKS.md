@@ -222,7 +222,6 @@ Guardrails (Sreeram, 2026-11-23):
 - Build: v2/v3 `packages` map → resolved versions, direct vs transitive, `hasInstallScript`. Add `fast-check` (ADR-007) and property-based tests: the parser never throws on arbitrary input.
 - Done when: fixtures from real `npm install` output (small) parse exactly; a corrupt lockfile gives a diagnostic, not a crash; lockfile parsers accept CRLF input; a CRLF fixture lives under `fixtures/**/crlf/` (`.gitattributes` keeps those files byte-exact).
 
-
 ### T-015b · Discovery: known lockfiles up to 16 MiB
 
 - Status: todo
