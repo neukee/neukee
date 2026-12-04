@@ -148,6 +148,15 @@ function parseListing(listing: Uint8Array): { paths: string[]; problems: string[
   return { paths, problems };
 }
 
+/** Whether a folder on the way to `path` is a symlink, so reading it would leave `root`. */
+function hasSymlinkFolder(root: string, path: string): boolean {
+  const folders = path.split("/").slice(0, -1);
+  return folders.some((_, index) => {
+    const folder = folders.slice(0, index + 1).join("/");
+    return lstatSync(join(root, folder), { throwIfNoEntry: false })?.isSymbolicLink() === true;
+  });
+}
+
 /** One message per problem; empty when every file is clean. */
 function check(root: string, paths: readonly string[]): string[] {
   const messages: string[] = [];
@@ -157,6 +166,7 @@ function check(root: string, paths: readonly string[]): string[] {
       const codePoint = match[0].codePointAt(0) ?? 0;
       messages.push(`${display(path)}: the file name has ${hex(codePoint)} ${kindOf(match[0])}`);
     }
+    if (hasSymlinkFolder(root, path)) continue; // a working-tree change: never read outside root
     const stat = lstatSync(join(root, path), { throwIfNoEntry: false });
     if (stat === undefined || !stat.isFile()) continue; // deleted, a symlink or a submodule
     for (const finding of findHiddenCharacters(readFileSync(join(root, path)))) {
@@ -353,17 +363,29 @@ describe("hidden characters", () => {
       expect(check(folder, ["gone.ts", "sub"])).toEqual([]);
     });
 
-    it("does not follow a symlink out of the checked folder", (context) => {
+    it("does not follow a symlink out of the checked folder", () => {
       writeFileSync(join(outside, "target.ts"), `x${at(0x200b)}\n`);
       try {
         symlinkSync(join(outside, "target.ts"), join(folder, "link.ts"), "file");
       } catch (error) {
-        // Windows without the symlink privilege cannot create one; there is nothing to test.
-        if (error instanceof Error && "code" in error && error.code === "EPERM") context.skip();
-        throw error;
+        // Not a skip: a skipped run would check nothing. On Windows a file symlink needs
+        // Developer Mode or an elevated shell (the CI runners have it).
+        throw new Error(
+          "This test needs permission to create a symlink (on Windows: Developer Mode or an administrator shell).",
+          { cause: error },
+        );
       }
       expect(lstatSync(join(folder, "link.ts")).isSymbolicLink()).toBe(true);
       expect(check(folder, ["link.ts"])).toEqual([]);
+    });
+
+    it("does not read through a folder that is a symlink, so a tracked path cannot reach outside", () => {
+      mkdirSync(join(outside, "dir"), { recursive: true });
+      writeFileSync(join(outside, "dir", "inside.ts"), `x${at(0x200b)}\n`);
+      // A junction needs no privilege on Windows, and lstat still reports it as a symlink.
+      symlinkSync(join(outside, "dir"), join(folder, "linked-folder"), "junction");
+      expect(lstatSync(join(folder, "linked-folder")).isSymbolicLink()).toBe(true);
+      expect(check(folder, ["linked-folder/inside.ts"])).toEqual([]);
     });
 
     it("reports every occurrence, in file and line order", () => {
