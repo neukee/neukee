@@ -198,6 +198,14 @@ Guardrails (Sreeram, 2026-11-23):
   - [ ] A dropped line that isn't a negation changes nothing beyond today's diagnostic.
   - [ ] ADR-015 records the rule.
 
+### T-005e · Windows: the opened-file check can return a file outside the root
+
+- Status: todo (found 2026-12-05; Sreeram to confirm the priority)
+- Depends on: T-005b
+- Human review: yes (security)
+- Build: foundational (Opus), security. `discovery-race.test.ts > does not return a file opened through an external directory symlink` failed on `verify (windows-latest, Node 24)` in three CI runs on 2026-12-04 (image `windows-2025-vs2026` 20261129.326.1, Node v24.22.3): `discoverFiles` returned the content of a file outside the root (`expected true to be false`). It passed on a rerun on another runner, on every Node 22 run, and on 2026-12-01 (image 20261123.321.1). Hypothesis, not confirmed: `readFileOnce` trusts `dev` and `ino` equality between the opened handle and `statSync(path)`, and on Windows two different files can compare equal; the race test reverts its swap before `realpathSync` runs. First step: a diagnostic run on a branch that prints `dev`, `ino`, size, `mtimeMs` and `birthtimeMs` of the inside and outside files on the Windows runner. Then make the check stronger than inode equality (more fields on Windows, or another way to know which file the handle is), keeping every existing race test.
+- Done when: the cause is recorded in an ADR-015 bullet; a new test fails on the old check; the race test passes repeatedly (a loop of at least 50 runs) on `windows-latest` with Node 24 in CI.
+
 ### T-011 · Runtime sources: Dockerfiles
 
 - Status: todo
