@@ -9,7 +9,7 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
 - **Branches and worktrees:** `main` at `3446963`. `../neukee-wt/t-015c` (`t-015c-bidi-guard`, PR #31). `../neukee-wt/docs-sync` on `docs-sync/2026-11-26b`. Session 2 was idle from 2026-12-01; it got the T-021 brief on 2026-12-05 and builds in `../neukee-wt/t-021`.
 - **Last finished:** three merges since Nov 27: T-033c (PR #25, `fe5894e`: `engines.node` selects the runtime on Vercel, Heroku and DigitalOcean buildpacks; ADR-023), T-005d (PR #30, `f61ddf8`: a dropped negation fails open, a NUL byte counts as dropped) and T-015 (PR #29, `3446963`, session 2's package-lock.json reader; design choices in ADR-025). Dependabot #26 and #27 merged. Launch moved to Tue Dec 15 (ADR-024). MVP: 17 of 35 launch tasks done (48%; counted by `Status: done` over Phases 0 to 4, T-027 excluded).
 - **In progress:** session 1: T-015c (guard test: no bidi, invisible or invalid-UTF-8 characters in tracked files; PR #31, Sonnet PASS at `80aa908`, waiting for CodeRabbit). Session 2: T-021 (AST infrastructure, with the `oxc-parser` 0.160.0 bump that supersedes Dependabot #28; Opus reviews).
-- **Exact next step:** merge #31 when CodeRabbit is clean, then T-015b (known lockfiles up to 16 MiB; foundational, Opus), then T-020, as Sreeram ordered on 2026-12-05. T-033d (Stryker `process.chdir`), T-016, T-019 and T-032 follow; the T-050 validation prep (every row of the chat's answer key verified first) has to start by Dec 8 for the Dec 14 checkpoint. Merge session 2's T-021 PR when it arrives (Sreeram confirms: dependency bump).
+- **Exact next step:** merge #31 when CodeRabbit is clean, then T-015b (known lockfiles up to 16 MiB; foundational, Opus), then T-016 (the pnpm reader; T-020 depends on it and on T-015), then T-020, as Sreeram ordered on 2026-12-05 (T-016 inserted because of that dependency). T-033d (Stryker `process.chdir`), T-019 and T-032 follow; the T-050 validation prep (every row of the chat's answer key verified first) has to start by Dec 8 for the Dec 14 checkpoint. Merge session 2's T-021 PR when it arrives (Sreeram confirms: dependency bump).
 - **Standing instructions (Sreeram) not in CLAUDE.md:**
   - At the start of each task, say in one line whether it's foundational (Sreeram uses Opus) or routine (he switches to Sonnet).
   - Every catalog-entry PR summary gives the official source URL and the single sentence from it that justifies the rule.
@@ -99,6 +99,7 @@ Sreeram's notes and each session's summary. Newest first.
   - Anything that waits on him over 12 hours goes at the top of the message as "BLOCKED ON YOU".
 - **Reviews:** T-015c took three Sonnet rounds: the guard skipped a tracked file whose name is not valid UTF-8 or starts with U+FEFF (a bypass), and the BOM, exception and symlink rules were not pinned by tests. The guard also found literal bidi characters in `packages/core/src/validate.test.ts` (now escapes).
 - **Date risk:** 18 launch tasks remain with 10 days to launch and 9 to the Dec 14 checkpoint; options in the report to Sreeram.
+- **Thin-path results moved out of the repository:** the "Thin-path scans" section of `docs/VALIDATION.md` (internal until launch, Sreeram 2026-11-23) sat on this public repository's docs-sync branch since Nov 27; CodeRabbit flagged it on PR #32. It is removed from the PR and kept in `/Users/saivenu2312/code/neukee-private/`, outside the repository. The commit `dd73fee` is still in the PR's history on GitHub; removing it needs a force-push, which needs Sreeram's approval (asked in the 2026-12-05 report).
 - **Not changed:** `.claude/skills/checkpoint/SKILL.md` line 14 still says "December 8 launch (validation checkpoint December 7)": changes under `.claude/` need Sreeram's explicit approval, which covered `CLAUDE.md` only.
 
 ### 2026-11-27 · #19 and #21 merged; T-033 split in two; targets carry their source
@@ -110,7 +111,7 @@ Sreeram's notes and each session's summary. Newest first.
   - Schema: add `targets[].source` (`"default"` or `"flag"`) to `ScanReport` now, before T-032, keeping `schemaVersion` 1 because nothing is published. Recorded in ADR-022.
 - **Reviews:** T-033 was 357 source lines, over the guideline, so it was split: part A (the CLI, 298 lines) and part B (the decisions and schema change, 132 lines). The reviewer's catches: a decoy `node_modules/catalog` giving a clean scan (the catalog is now read only from the package's own folder, or the checkout's); exit 1 for a crash (now 3); `--output` through a symlink (refused); an e2e time bomb on the real clock.
 - **Process:** two of my docs-sync scripts silently applied only part of an update (a missing argument); I caught both and redid them.
-- **Real repos:** the thin path ran on 8 public repositories on 2026-11-26 (`docs/VALIDATION.md`).
+- **Real repos:** the thin path ran on 8 public repositories on 2026-11-26. The results are internal and kept outside this public repository (see the 2026-12-05 entry).
 
 ### 2026-11-26 (evening) · #18 and #17 merged; wording rule for catalog text
 

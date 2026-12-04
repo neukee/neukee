@@ -26,7 +26,7 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 - **Decision (Sreeram, 2026-11-30, confirmed 2026-12-01):** launch moves to Tuesday, Dec 15, 2026 (the ADR-017 fallback). The full scope stays and no quality is cut: the catalog is not trimmed to ten changes, and validation on 10 public repositories still comes first. The validation checkpoint moves from Dec 7 to Dec 14. This supersedes the dates, not the scope decisions, in ADR-013.
 - **Consequences:**
   - `docs/BRIEF.md` (line 31 and §7), `docs/SPEC-SCANNER.md`, `docs/TASKS.md`, `docs/ARCHITECTURE.md`, `README.md` and `docs/PROGRESS.md` carry the new dates. The Dec 31 and later checkpoints are unchanged. The packaged Action still follows in the first two weeks after launch.
-  - `CLAUDE.md` line 3 still says Dec 8 until Sreeram approves the edit (changes to `CLAUDE.md` need his explicit approval).
+  - `CLAUDE.md` line 3 says Dec 15 (Sreeram approved the edit on 2026-12-05). `.claude/skills/checkpoint/SKILL.md` line 14 still says Dec 8 and Dec 7 until he approves that edit too (changes under `.claude/` need his explicit approval).
   - The BRIEF §7 "if it isn't" for the Dec 14 checkpoint (cut the catalog to the top 10 changes and ship anyway) stays as the last resort.
 
 ## ADR-023 · `engines.node` selects the runtime on hosting platforms (2026-11-27)
@@ -110,7 +110,7 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 - **Consequences:**
   - BRIEF §5 (decisions in force) and §6 (market table) carry these.
   - Public comparisons wait for measured precision and recall, and for the NodeSource benchmark on the same repositories.
-  - The thin path's findings feed the answer-key repositories (`docs/VALIDATION.md`).
+  - The thin path's findings feed the answer-key repositories. They are kept outside this public repository until Sreeram decides to publish them.
 
 ## ADR-017 · Launch scope trim; Dec 15 fallback (2026-11-23)
 
