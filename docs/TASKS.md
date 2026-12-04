@@ -252,7 +252,7 @@ Guardrails (Sreeram, 2026-11-23):
 - Depends on: T-015
 - Human review: no
 - Build: lockfile versions 6, 7 (if present), 9; importers for workspaces.
-- Done when: fixtures for v6 and v9 parse to the same normalized structure as the npm fixture of the same dependencies.
+- Done when: fixtures for v6 and v9 parse to the same normalized structure as the npm fixture of the same dependencies; time and memory for a 16 MiB `pnpm-lock.yaml` (aliases capped) are measured and noted in the ADR, or the reader's cap is lowered and discovery's cap for that name matches it (T-015b made discovery pass `pnpm-lock.yaml` up to 16 MiB before any pnpm parser exists).
 
 ### T-019 · Framework detection and rule matching
 
@@ -260,6 +260,7 @@ Guardrails (Sreeram, 2026-11-23):
 - Depends on: T-016, T-003
 - Human review: no
 - Build: Detect installed `next`, `react`, `react-dom`, `prisma`, `@prisma/client`, `express` versions (lockfile first, `package.json` fallback marked as "range only"). Implement matching from `docs/SPEC-SCANNER.md` §2.5. Yarn lockfiles are post-launch (ADR-013). A repo with `yarn.lock` gets a diagnostic saying Yarn lockfiles aren't supported yet, and its versions come from `package.json` as "range only".
+- Before wiring `readNpmLockfile` into `scan()`: add a linear nesting-depth check ahead of `JSON.parse`. A 16 MiB lockfile of nested brackets peaks near 1.25 GB in `JSON.parse` (session 2's measurement, confirmed by the T-015b Opus review); running out of heap kills the process instead of giving a Diagnostic. Real lockfiles are a few levels deep.
 - Done when: a rule for Next 16 fires for a Next 15 project, not for a Next 16 project, and says "current version unknown" when undetectable.
 
 ### T-020 · Native addons: install-time builds (minimal)
