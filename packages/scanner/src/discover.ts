@@ -40,6 +40,8 @@ const MAX_RULES_IN_FORCE = 2000;
 const SKIP_DIRECTORIES = new Set(["node_modules", ".next", "dist", "build", "coverage"]);
 const LOCKFILE_OVER_CAP =
   "This lockfile is larger than 16 MiB, so it was not read and its dependencies were not checked.";
+const PACKAGE_JSON_OVER_CAP =
+  "This package.json is larger than 1 MiB, so it was not read and its engines.node and dependencies were not checked.";
 const INVALID_PATH = "Skipped a path invalid for report output.";
 const TOO_COSTLY =
   "Checking this path against .gitignore rules ran out of its work budget, so it was scanned.";
@@ -221,8 +223,12 @@ function* walk(
     } else {
       yield { type: "skipped" };
       if (result.kind === "failed") yield warning("Could not read file.", path);
-      // A skipped lockfile hides every dependency from the scan, so say so (other files are just counted).
+      // A skipped lockfile or package.json hides dependencies and engines.node, so say so (other
+      // files are just counted).
       else if (result.kind === "too-large" && isLockfile) yield warning(LOCKFILE_OVER_CAP, path);
+      else if (result.kind === "too-large" && entry.name === "package.json") {
+        yield warning(PACKAGE_JSON_OVER_CAP, path);
+      }
     }
   }
 }
