@@ -4,6 +4,17 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ---
 
+## ADR-026 · Keep Dec 15; the Dec 10 decision point (2026-12-05)
+
+- **Context:** on 2026-12-05, 18 of 35 launch tasks were done with 10 days to launch, at about 1.2 tasks a day against the 1.7 needed. Sreeram was offered two options: run both sessions in parallel and defer T-011 and T-012 if still behind on Dec 8, or move launch to Dec 22. Source files are hostile input, and the AST rules (T-022, T-023) can't ship until the parse can be stopped when it runs away.
+- **Decision (Sreeram, 2026-12-05):**
+  - **Launch stays Tuesday, Dec 15.** Both sessions work in parallel: session 2 builds T-021, then T-021b (parse in a killable process), then T-022 and T-023; session 1 builds T-015b, T-016, T-020, T-019 and T-032.
+  - **Decision point, Dec 10:** if T-021b is not merged, launch on Dec 15 without T-022 and T-023. They ship as v0.2 about a week later. Nothing in the README or the launch post claims them until they exist.
+  - **T-011 and T-012 stay in launch scope.** The Dec 8 deferral idea is dropped.
+  - **T-005e** (the Windows race flake) is post-launch, unless it turns out to be a skip or crash bug.
+  - **An oversized `package.json` gets a warning diagnostic** instead of being skipped silently (it hides `engines.node`). It goes inside T-015b.
+- **Consequences:** `docs/PROGRESS.md` carries the Dec 10 row in the dated checkpoints. T-021b is a new launch task, so the launch total becomes 35 with T-005e moved to Phase 5. If the decision point is triggered, T-022 and T-023 move to Phase 5 the same day and this ADR is amended.
+
 ## ADR-025 · package-lock.json reader: design choices (T-015, 2026-12-05)
 
 - **Context:** T-015 (PR #29, built by session 2, merged as `3446963`) adds `readNpmLockfile` in `packages/scanner/src/lockfile-npm.ts`. It reads a `package-lock.json` (lockfileVersion 2 and 3, the `packages` map) into one `LockedPackage` per name and version. It is a pure function, not yet wired into `scan()` (T-019), and it never throws. These choices are not in the spec; session 2 listed them in the PR and Sreeram asked on 2026-11-29 that they be recorded here when it merged.

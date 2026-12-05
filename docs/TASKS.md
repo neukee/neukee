@@ -198,14 +198,6 @@ Guardrails (Sreeram, 2026-11-23):
   - [ ] A dropped line that isn't a negation changes nothing beyond today's diagnostic.
   - [ ] ADR-015 records the rule.
 
-### T-005e · Windows: the opened-file check can return a file outside the root
-
-- Status: todo (found 2026-12-05; Sreeram to confirm the priority)
-- Depends on: T-005b
-- Human review: yes (security)
-- Build: foundational (Opus), security. `discovery-race.test.ts > does not return a file opened through an external directory symlink` failed on `verify (windows-latest, Node 24)` in three CI runs on 2026-12-04 (image `windows-2025-vs2026` 20261129.326.1, Node v24.22.3): `discoverFiles` returned the content of a file outside the root (`expected true to be false`). It passed on a rerun on another runner, on every Node 22 run, and on 2026-12-01 (image 20261123.321.1). Hypothesis, not confirmed: `readFileOnce` trusts `dev` and `ino` equality between the opened handle and `statSync(path)`, and on Windows two different files can compare equal; the race test reverts its swap before `realpathSync` runs. First step: a diagnostic run on a branch that prints `dev`, `ino`, size, `mtimeMs` and `birthtimeMs` of the inside and outside files on the Windows runner. Then make the check stronger than inode equality (more fields on Windows, or another way to know which file the handle is), keeping every existing race test.
-- Done when: the cause is recorded in an ADR-015 bullet; a new test fails on the old check; the race test passes repeatedly (a loop of at least 50 runs) on `windows-latest` with Node 24 in CI.
-
 ### T-011 · Runtime sources: Dockerfiles
 
 - Status: todo
@@ -232,11 +224,12 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-015b · Discovery: known lockfiles up to 16 MiB
 
-- Status: in review (branch `t-015b-lockfile-cap`; Opus reviewed `efc5e3e`: PASS; follow-up commit under re-review)
+- Status: in review (PR #33, branch `t-015b-lockfile-cap`; Opus PASS at `a2bdb4d`; the `package.json` warning is being added)
 - Depends on: T-015
 - Human review: no
 - Build: foundational (Opus), hostile-input sizes (Sreeram, from session 2's T-015 notes, 2026-11-29). Discovery caps every file at 1 MiB (ARCHITECTURE §4), but real lockfiles are larger and T-015's parser accepts up to 16 MiB. Let the known lockfile names (`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`) through up to 16 MiB, matching the parser's cap; every other file keeps 1 MiB. The name is matched on the file's own name, never on its path or content.
-- Done when: a 2 MiB `package-lock.json` is read in full and a 2 MiB file of any other name is skipped with the usual diagnostic; a lockfile over 16 MiB is skipped with a diagnostic; a folder called `package-lock.json` or a symlink with that name behaves as before; ARCHITECTURE §4 and the limits in SPEC-SCANNER say so; an ADR line records the second cap.
+- Also (Sreeram, 2026-12-05): a `package.json` over the 1 MiB cap is skipped with a warning diagnostic instead of silently, because it hides `engines.node` and the dependency ranges. Other oversized files stay silent.
+- Done when: a 2 MiB `package-lock.json` is read in full and a 2 MiB file of any other name is skipped (with a warning only for a `package.json`); a lockfile over 16 MiB is skipped with a diagnostic; a folder called `package-lock.json` or a symlink with that name behaves as before; ARCHITECTURE §4 and the limits in SPEC-SCANNER say so; an ADR line records the second cap.
 
 ### T-015c · Guard test: no bidi or zero-width characters in any source file
 
@@ -279,10 +272,18 @@ Guardrails (Sreeram, 2026-11-23):
 - Build: Bump `oxc-parser` to 0.160.0 first (this supersedes Dependabot #28, held for this task); parse each source file with `oxc-parser`; a small visitor helper; line/column from offsets (1-based, columns in UTF-16 code units; ADR-011); parse errors become diagnostics; parse files in parallel only if measurement shows it is needed.
 - Done when: a file with a syntax error is reported and skipped; the rest of the fixture scans.
 
+### T-021b · Parse source files in a killable process
+
+- Status: todo (session 2, after T-021 merges; Sreeram, 2026-12-05, ADR-026)
+- Depends on: T-021
+- Human review: no
+- Build: foundational (Opus), hostile input. Sreeram named the task "killable-process parsing"; the scope here is Claude's reading and session 2's T-021 notes decide the details. A parse that runs away on a hostile source file must be stoppable: run the parse in a child process (or worker) that the scanner kills after a time limit, and turn a killed or crashed parse into a Diagnostic that names the file and never echoes content. The scan goes on. Measure the cost of the process and batch files if it matters; record the choice in an ADR.
+- Done when: a file that makes the parser exceed the limit is killed and reported, and the rest of the fixture scans; ordinary files parse with the same results as in T-021. This task being merged by Dec 10 is the decision point in ADR-026.
+
 ### T-022 · Next.js 16: synchronous request APIs
 
 - Status: todo
-- Depends on: T-021, T-019
+- Depends on: T-021, T-021b, T-019
 - Human review: no
 - Build: detect `cookies()`, `headers()`, `draftMode()` from `next/headers` used without `await` or `use()`; `params`/`searchParams` props read without `await` in pages, layouts and route handlers.
 - Done when: positive fixture (6 cases) and negative fixture (awaited, `use()`, aliased import, unrelated `cookies` function) all behave correctly.
@@ -363,6 +364,14 @@ Guardrails (Sreeram, 2026-11-23):
 ## Phase 5 — Post-launch (first 2 weeks)
 
 Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. T-013, T-035 and T-036 moved here on 2026-11-23 (ADR-017). T-026 and T-038 were deferred too and come last. Nothing here blocks T-055.
+
+### T-005e · Windows: the opened-file check can return a file outside the root
+
+- Status: todo, post-launch (Sreeram, 2026-12-05, ADR-026), unless it turns out to be a skip or crash bug
+- Depends on: T-005b
+- Human review: yes (security)
+- Build: foundational (Opus), security. `discovery-race.test.ts > does not return a file opened through an external directory symlink` failed on `verify (windows-latest, Node 24)` in three CI runs on 2026-12-04 (image `windows-2025-vs2026` 20261129.326.1, Node v24.22.3): `discoverFiles` returned the content of a file outside the root (`expected true to be false`). It passed on a rerun on another runner, on every Node 22 run, and on 2026-12-01 (image 20261123.321.1). Hypothesis, not confirmed: `readFileOnce` trusts `dev` and `ino` equality between the opened handle and `statSync(path)`, and on Windows two different files can compare equal; the race test reverts its swap before `realpathSync` runs. First step: a diagnostic run on a branch that prints `dev`, `ino`, size, `mtimeMs` and `birthtimeMs` of the inside and outside files on the Windows runner. Then make the check stronger than inode equality (more fields on Windows, or another way to know which file the handle is), keeping every existing race test.
+- Done when: the cause is recorded in an ADR-015 bullet; a new test fails on the old check; the race test passes repeatedly (a loop of at least 50 runs) on `windows-latest` with Node 24 in CI.
 
 ### T-017 · Lockfile: yarn.lock v1
 
