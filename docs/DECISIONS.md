@@ -4,6 +4,42 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ---
 
+## ADR-026 · Keep Dec 15; the Dec 10 decision point (2026-12-05)
+
+- **Context:** on 2026-12-05, 18 of 36 launch tasks were done with 10 days to launch, at about 1.2 tasks a day against the 1.7 needed. Sreeram was offered two options: run both sessions in parallel and defer T-011 and T-012 if still behind on Dec 8, or move launch to Dec 22. Source files are hostile input, and the AST rules (T-022, T-023) can't ship until the parse can be stopped when it runs away.
+- **Decision (Sreeram, 2026-12-05):**
+  - **Launch stays Tuesday, Dec 15.** Both sessions work in parallel: session 2 builds T-021, then T-021b (parse in a killable process), then T-022 and T-023; session 1 builds T-015b, T-016, T-020, T-019 and T-032.
+  - **Decision point, Dec 10:** if T-021b is not merged, launch on Dec 15 without T-022 and T-023. They ship as v0.2 about a week later. Nothing in the README or the launch post claims them until they exist.
+  - **T-011 and T-012 stay in launch scope.** The Dec 8 deferral idea is dropped.
+  - **T-005e** (the Windows race flake) is post-launch, unless it turns out to be a skip or crash bug.
+  - **An oversized `package.json` gets a warning diagnostic** instead of being skipped silently (it hides `engines.node`). It goes inside T-015b.
+- **Consequences:** `docs/PROGRESS.md` carries the Dec 10 row in the dated checkpoints. T-021b is a new launch task, so the launch total is 36 (T-005e moved to Phase 5; the earlier figure of 35 missed one task; 18 done is 50%). If the decision point is triggered, T-022 and T-023 move to Phase 5 the same day and this ADR is amended.
+
+## ADR-025 · package-lock.json reader: design choices (T-015, 2026-12-05)
+
+- **Context:** T-015 (PR #29, built by session 2, merged as `3446963`) adds `readNpmLockfile` in `packages/scanner/src/lockfile-npm.ts`. It reads a `package-lock.json` (lockfileVersion 2 and 3, the `packages` map) into one `LockedPackage` per name and version. It is a pure function, not yet wired into `scan()` (T-019), and it never throws. These choices are not in the spec; session 2 listed them in the PR and Sreeram asked on 2026-11-29 that they be recorded here when it merged.
+- **Decision (session 2's build, reviewed on Opus, merged with Sreeram's approval 2026-12-05):**
+  - **Versions:** a `lockfileVersion` other than 2 or 3 gives a diagnostic and no packages, never a guess. Version 1 gets its own message (with advice), because older repositories still have it. A future v4 is one more branch plus fixtures.
+  - **One package per name and version.** `direct` and `hasInstallScript` are true if any install of that name and version is. `line` is the 1-based line of the first entry in the file that installs it (Sreeram's decision), found in the raw text and counting `\n` only, so CRLF and LF files agree; a one-line file gives 1. T-020 uses it for "the lockfile line".
+  - **Direct** means declared in `dependencies`, `devDependencies`, `optionalDependencies` or `peerDependencies` by the root project or by any repository folder a link entry points to (npm workspaces and `file:` folders), resolved the way Node resolves, nearest `node_modules` first. A link to a folder outside the repository does not count.
+  - **Workspace packages and linked folders are not in the output**, so a workspace with its own install script is not flagged. T-020 may want that.
+  - **Entries the parser cannot read** (names npm refuses, legacy names with `!'()*`, versions that are not semver, a git dependency whose `package.json` has no version, for which npm 11 writes no `version`) are counted in one warning and never echoed.
+  - **Bad input gives a diagnostic and never echoes the file:** not JSON (merge conflict, cut off), not an object, an unsupported `lockfileVersion`, no `packages` section, and larger than 16 MiB. A leading byte order mark, CRLF and tab indentation are accepted.
+  - **Hostile-input limits:** project folders capped at 8 levels and 256 characters so resolution stays linear; package names must follow npm's rules (ASCII, at most 214 characters); versions must be valid semver; `__proto__`, `constructor` and the like are plain keys; deep nesting does not overflow the stack.
+  - **Shape shared with T-016:** `LockedPackage` and `LockfileRead` are in `lockfile.ts`, so the pnpm reader returns the same type. The JSON position helpers stay in `runtime-sources.ts` (`objectMembers` and `skipSpace` are exported, and `objectMembers` also reports where each key starts); a shared module can wait for a third user.
+  - **`hasInstallScript: false` cannot say "this format records no install-script flag"** (npm lockfileVersion 1, perhaps pnpm 9). T-016 and T-020 must add that signal, since T-020's done-when asks for a diagnostic.
+  - **Dependency:** `fast-check` 4.10.2 as a dev dependency (ADR-007 intended it for T-015); it adds `pure-rand` 8.4.2, and neither has install scripts. It runs with random seeds and prints the seed of a failure; pin the seed in CI if a surprise red build becomes a problem.
+- **Consequences:** T-015b raises discovery's cap to 16 MiB for the known lockfile names (the parser accepts up to 16 MiB; discovery stops at 1 MiB). T-016 returns the same `LockedPackage`. T-019 wires the reader into `scan()`. T-020 reads `line`, `direct` and `hasInstallScript`, and decides on workspace install scripts. Three ideas that touch CI or review configuration are logged in REVIEW-QUEUE, not acted on.
+
+## ADR-024 · Launch moves to Tuesday, Dec 15, with the full scope (2026-11-30)
+
+- **Context:** ADR-013 set launch for Tuesday, Dec 8 and the validation checkpoint for Dec 7. ADR-017 (2026-11-23) made Dec 15 the fallback: if the pace stayed more than 3 days behind, propose moving launch rather than cutting validation. PROGRESS (2026-11-26) recorded the pace at about 1 task a day against the 1.7 needed.
+- **Decision (Sreeram, 2026-11-30, confirmed 2026-12-01):** launch moves to Tuesday, Dec 15, 2026 (the ADR-017 fallback). The full scope stays and no quality is cut: the catalog is not trimmed to ten changes, and validation on 10 public repositories still comes first. The validation checkpoint moves from Dec 7 to Dec 14. This supersedes the dates, not the scope decisions, in ADR-013.
+- **Consequences:**
+  - `docs/BRIEF.md` (line 31 and §7), `docs/SPEC-SCANNER.md`, `docs/TASKS.md`, `docs/ARCHITECTURE.md`, `README.md` and `docs/PROGRESS.md` carry the new dates. The Dec 31 and later checkpoints are unchanged. The packaged Action still follows in the first two weeks after launch.
+  - `CLAUDE.md` line 3 says Dec 15 (Sreeram approved the edit on 2026-12-05). `.claude/skills/checkpoint/SKILL.md` line 14 still says Dec 8 and Dec 7 until he approves that edit too (changes under `.claude/` need his explicit approval).
+  - The BRIEF §7 "if it isn't" for the Dec 14 checkpoint (cut the catalog to the top 10 changes and ship anyway) stays as the last resort.
+
 ## ADR-023 · `engines.node` selects the runtime on hosting platforms (2026-11-27)
 
 - **Context:** on 2026-11-26 Sreeram set a catalog wording rule after a CodeRabbit finding on PR #17: `engines.node` may only be described as allowing or excluding versions, because npm documents it as advisory unless `engine-strict` is set. Claude in the chat, building the validation answer key, found that hosting platforms read `engines.node` to choose the Node.js version (`docs/research/engines-node-selects-runtime.md` on the `research/answer-key` branch). The platform docs were fetched and read on 2026-11-27:
@@ -85,7 +121,7 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 - **Consequences:**
   - BRIEF §5 (decisions in force) and §6 (market table) carry these.
   - Public comparisons wait for measured precision and recall, and for the NodeSource benchmark on the same repositories.
-  - The thin path's findings feed the answer-key repositories (`docs/VALIDATION.md`).
+  - The thin path's findings feed the answer-key repositories. They are kept outside this public repository until Sreeram decides to publish them.
 
 ## ADR-017 · Launch scope trim; Dec 15 fallback (2026-11-23)
 

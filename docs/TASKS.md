@@ -1,6 +1,6 @@
 # Tasks
 
-**How this file works.** Tasks run strictly in order unless a task's `Depends on` says otherwise. Each task is small enough to finish in one sitting, ends with the full quality gate passing, and leaves everything built before it still working. Claude picks the first `todo` task whose dependencies are `done` (`/next`). There are no daily deadlines; the only date is the scanner launch target, **Tuesday, December 8, 2026** (validation checkpoint December 7; ADR-013). `/checkpoint` tells you whether the remaining work fits.
+**How this file works.** Tasks run strictly in order unless a task's `Depends on` says otherwise. Each task is small enough to finish in one sitting, ends with the full quality gate passing, and leaves everything built before it still working. Claude picks the first `todo` task whose dependencies are `done` (`/next`). There are no daily deadlines; the only date is the scanner launch target, **Tuesday, December 15, 2026** (validation checkpoint December 14; ADR-013, moved by ADR-024). `/checkpoint` tells you whether the remaining work fits.
 
 **Status values:** `todo` · `in-progress` · `done` · `blocked` (with a reason) · `needs-human` (waiting for a person).
 
@@ -123,7 +123,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-014 · Runtime findings
 
-- Status: in-progress (PR #17, in review; merge needs Sreeram's approval)
+- Status: done (PR #17, `26b53eb`; wording follow-up PR #19)
 - Depends on: T-010
 - Human review: no
 - Build: Node release data (not under `catalog/`, where every `*.yaml` is an entry, ADR-014; for example `packages/core/data/node-releases.yaml`) with each Node major's end-of-life date (source: the official Node.js release schedule). Findings: `runtime/below-target`, `runtime/sources-disagree`, `runtime/end-of-life`.
@@ -132,7 +132,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-030 · Report assembly
 
-- Status: todo
+- Status: done (PR #20, `2a04356`)
 - Depends on: T-014
 - Human review: no
 - Build: run the detectors that exist, deduplicate, sort deterministically, compute stats, attach diagnostics. Scope (thin path, 2026-11-23): runtime findings first; framework-rule findings join when T-019 lands.
@@ -140,7 +140,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-031 · Terminal and markdown renderers
 
-- Status: todo
+- Status: done (PR #21, `e4e09ea`)
 - Depends on: T-030
 - Human review: no
 - Note: any text that came from the scanned repo (paths in diagnostics, version strings, package names) is untrusted. Neutralise control and bidi-override characters and escape markdown before rendering.
@@ -148,18 +148,47 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-033 · CLI
 
-- Status: todo
+- Status: done (PR #22 `29a0717`, the CLI; PR #23 `1a9cfe7`, Sreeram's decisions and the `targets[].source` schema change, ADR-022)
 - Depends on: T-031
 - Human review: no
 - Build: `neukee scan` with the options in `docs/SPEC-SCANNER.md` §1 except the JSON and SARIF formats, which T-032 adds (thin path, 2026-11-23), exit codes, `--help` text, friendly errors. Remove the temporary `ignoreDependencies` for `packages/cli` from `knip.json`.
 - Note: the report has no timing (ADR-011: only `scannedAt` varies). Timing can return later behind an opt-in flag (for example `--timing`, printed to stderr or as a separate field added under the compatibility policy). It is never part of the default output.
 - Done when: e2e tests run the built CLI as a child process on fixtures and check output and exit codes.
 
+### T-033b · Ship the catalog in @neukee/cli
+
+- Status: done (PR #24, `175caec`). Manual check still open for Sreeram: `npx https://pkg.pr.new/neukee/neukee/@neukee/cli@24 scan <a repository>` (the URL from the bot's comment on #24, or the newest one for `main`); I couldn't run it, because executing or downloading from pkg.pr.new was denied in this session.
+- Depends on: T-033
+- Human review: no
+- Why (Sreeram, 2026-11-27): `neukee scan` exits 3 when no `catalog/` folder sits beside `dist`, so a previewed or published `@neukee/cli` fails for everyone. Not waiting for T-053. The pkg.pr.new preview must work by Saturday, Nov 28.
+- Build: `pnpm build` copies the catalog's `*.yaml` entries (not the README) into `packages/cli/catalog`, which is git-ignored and listed in the package's `files`. No workflow change: the pkg.pr.new workflow already runs `pnpm build` before it publishes `./packages/*` (ADR-019). A test packs the CLI with `pnpm pack` and checks the tarball holds `catalog/` and `dist/`.
+- Done when: a test packs `@neukee/core`, `@neukee/scanner` and `@neukee/cli`, unpacks the tarballs into a temp `node_modules` (their dependencies resolve from the repository's install, so the test needs no network), runs `neukee scan` on a fixture, and gets the same exit code and findings as in the repository; it fails if the tarball lacks `catalog/`. Manual check, noted in PROGRESS: `npx https://pkg.pr.new/neukee/neukee/@neukee/cli@<sha> scan <a fixture or repo>` from a pull request's preview works.
+- Note: T-053 keeps the release pipeline; this task covers only what the package contains.
+
+### T-033c · Catalog wording: `engines.node` selects the runtime on deployment platforms
+
+- Status: done (PR #25, `fe5894e`). Two catalog-text follow-ups from CodeRabbit are in REVIEW-QUEUE (name the `heroku/nodejs` buildpack; a range above the target keeps no old runtime), to land before Dec 15.
+- Depends on: T-033b
+- Human review: no
+- Why (Sreeram, 2026-11-27): the 2026-11-26 wording rule ("`engines.node` may only be described as allowing or excluding versions", `catalog/README.md`) followed npm's docs, which are right about npm but incomplete. Hosting platforms read `engines.node` to choose the runtime. Sources, fetched and read on 2026-11-27 (also in `docs/research/engines-node-selects-runtime.md` on the `research/answer-key` branch, written by Claude in the chat): Vercel, https://vercel.com/docs/functions/runtimes/node-js/node-js-versions ("You can define the major Node.js version in the `engines#node` section of the `package.json` to override the one you have selected in the Project Settings"; its table maps `>=22.0.0` to "latest 26.x version"); Heroku, https://devcenter.heroku.com/articles/nodejs-support ("To specify the version of Node.js to use on Heroku, use the `engines` section of `package.json`"; without it "Node.js 26.x is used automatically"); DigitalOcean App Platform, https://docs.digitalocean.com/products/app-platform/languages-frameworks/nodejs/ ("App Platform uses Node.js 22.x by default if you do not specify a Node.js version in the `engines` section").
+- Build: change the wording rule in `catalog/README.md` to: npm treats `engines.node` as advisory unless `engine-strict` is set, but on Vercel, Heroku and DigitalOcean App Platform it selects the Node.js version for builds and deployments, so entries may say so for those platforms, citing their docs. Update the messages and header comments of `below-target.yaml` and `sources-disagree.yaml` to match (a pin selects the runtime for tools that read it; a range selects it on those platforms and is otherwise advisory). New ADR (023) that supersedes the 2026-11-26 rule. Text only; no code, fixture or schema change beyond the goldens that embed the catalog prose.
+- Not in this task (candidate post-launch rules, logged in REVIEW-QUEUE): a wide `engines.node` range with no upper bound on such a platform; `.nvmrc` present, `engines.node` absent and a platform detected.
+- Done when: the catalog text agrees with the three sources; the ADR is recorded; Sonnet review.
+
+### T-033d · Mutation run: the CLI test that calls `process.chdir`
+
+- Status: todo
+- Depends on: T-033
+- Human review: no
+- Why (session 2's finding, recorded 2026-11-29): the one test that calls `process.chdir` (`packages/cli/src/run.test.ts`, "scans the folder it is run in when no path is given") can't run in a worker thread, where Node doesn't allow `chdir`. Vitest runs it in a forked process, so `pnpm test` passes, but Stryker's vitest runner fails on it, which breaks the nightly mutation run and the incremental runs on pull requests.
+- Build: test the no-path case without `chdir`: run the built CLI in a child process with `cwd` set to the fixture (the e2e file already builds it), and drop the `process.chdir` test from `run.test.ts`; or, if the child process shows the same behavior, keep a unit test of `run()` that doesn't need the working folder to change. Check with `pnpm mutation` on `packages/cli` (the full run is slow: one file is enough).
+- Done when: `pnpm mutation` gets past its initial test run on the CLI package, and the no-path case is still tested (a test fails if `scan` stops defaulting to `.`).
+
 ## Phase 1 — Detectors
 
 ### T-005d · Dropped negations fail open
 
-- Status: todo
+- Status: done (PR #30, `f61ddf8`). Residual items for a human are in REVIEW-QUEUE.
 - Depends on: T-005c, T-033 (after the thin path; it must not delay T-010)
 - Human review: no
 - Build: foundational (Opus). A `.gitignore` line that `parseIgnoreFile` drops (a POSIX class, over 1 KiB, an unclosed `[`, a trailing backslash) might be a negation that re-includes files. Treat a `.gitignore` with a dropped `!` line like one that can't be applied: rules from parent folders stop applying in its folder and below (fail open), with a diagnostic that says so. Sreeram, 2026-11-24.
@@ -187,11 +216,28 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-015 · Lockfile: package-lock.json
 
-- Status: todo
+- Status: done (PR #29, `3446963`; design choices in ADR-025)
 - Depends on: T-005b
 - Human review: no
 - Build: v2/v3 `packages` map → resolved versions, direct vs transitive, `hasInstallScript`. Add `fast-check` (ADR-007) and property-based tests: the parser never throws on arbitrary input.
 - Done when: fixtures from real `npm install` output (small) parse exactly; a corrupt lockfile gives a diagnostic, not a crash; lockfile parsers accept CRLF input; a CRLF fixture lives under `fixtures/**/crlf/` (`.gitattributes` keeps those files byte-exact).
+
+### T-015b · Discovery: known lockfiles up to 16 MiB
+
+- Status: in review (PR #33, branch `t-015b-lockfile-cap`; Opus PASS at `a2bdb4d`; the `package.json` warning is being added)
+- Depends on: T-015
+- Human review: no
+- Build: foundational (Opus), hostile-input sizes (Sreeram, from session 2's T-015 notes, 2026-11-29). Discovery caps every file at 1 MiB (ARCHITECTURE §4), but real lockfiles are larger and T-015's parser accepts up to 16 MiB. Let the known lockfile names (`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`) through up to 16 MiB, matching the parser's cap; every other file keeps 1 MiB. The name is matched on the file's own name, never on its path or content.
+- Also (Sreeram, 2026-12-05): a `package.json` over the 1 MiB cap is skipped with a warning diagnostic instead of silently, because it hides `engines.node` and the dependency ranges. Other oversized files stay silent.
+- Done when: a 2 MiB `package-lock.json` is read in full and a 2 MiB file of any other name is skipped (with a warning only for a `package.json`); a lockfile over 16 MiB is skipped with a diagnostic; a folder called `package-lock.json` or a symlink with that name behaves as before; ARCHITECTURE §4 and the limits in SPEC-SCANNER say so; an ADR line records the second cap.
+
+### T-015c · Guard test: no bidi or zero-width characters in any source file
+
+- Status: done (PR #31, `fb4214d`, 2026-12-05)
+- Depends on: none
+- Human review: no
+- Build: a test that fails when any tracked text file (`git ls-files`: source, tests, YAML, JSON, Markdown, fixtures that aren't deliberately hostile) contains a bidirectional control (U+202A to U+202E, U+2066 to U+2069, U+200E, U+200F, U+061C), a zero-width or invisible character (U+200B to U+200D, U+2060, U+FEFF outside a file's first position, the other default-ignorable code points) or a lone surrogate: the "Trojan Source" attack (Sreeram, from session 2's notes, 2026-11-29). Session 2 found that Biome and the file tool turn `\u` escapes into literal invisible characters, so tests that need such characters build them from code points (as `render.test.ts` does).
+- Done when: the test passes on the repository and fails on a temp file holding each class; a short list of deliberate exceptions (a fixture that must contain one) is explicit and each entry says why; the failure message names the file, line and code point.
 
 ### T-016 · Lockfile: pnpm-lock.yaml
 
@@ -199,7 +245,7 @@ Guardrails (Sreeram, 2026-11-23):
 - Depends on: T-015
 - Human review: no
 - Build: lockfile versions 6, 7 (if present), 9; importers for workspaces.
-- Done when: fixtures for v6 and v9 parse to the same normalized structure as the npm fixture of the same dependencies.
+- Done when: fixtures for v6 and v9 parse to the same normalized structure as the npm fixture of the same dependencies; time and memory for a 16 MiB `pnpm-lock.yaml` (aliases capped) are measured and noted in the ADR, or the reader's cap is lowered and discovery's cap for that name matches it (T-015b made discovery pass `pnpm-lock.yaml` up to 16 MiB before any pnpm parser exists).
 
 ### T-019 · Framework detection and rule matching
 
@@ -207,6 +253,7 @@ Guardrails (Sreeram, 2026-11-23):
 - Depends on: T-016, T-003
 - Human review: no
 - Build: Detect installed `next`, `react`, `react-dom`, `prisma`, `@prisma/client`, `express` versions (lockfile first, `package.json` fallback marked as "range only"). Implement matching from `docs/SPEC-SCANNER.md` §2.5. Yarn lockfiles are post-launch (ADR-013). A repo with `yarn.lock` gets a diagnostic saying Yarn lockfiles aren't supported yet, and its versions come from `package.json` as "range only".
+- Before wiring `readNpmLockfile` into `scan()`: add a linear nesting-depth check ahead of `JSON.parse`. A 16 MiB lockfile of nested brackets peaks near 1.25 GB in `JSON.parse` (session 2's measurement, confirmed by the T-015b Opus review); running out of heap kills the process instead of giving a Diagnostic. Real lockfiles are a few levels deep.
 - Done when: a rule for Next 16 fires for a Next 15 project, not for a Next 16 project, and says "current version unknown" when undetectable.
 
 ### T-020 · Native addons: install-time builds (minimal)
@@ -219,16 +266,24 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-021 · AST infrastructure
 
-- Status: todo
+- Status: reserved for session 2 (starts after T-015 merges; Sreeram, 2026-11-30)
 - Depends on: T-005b
 - Human review: no
-- Build: Parse each source file with `oxc-parser`; a small visitor helper; line/column from offsets (1-based, columns in UTF-16 code units; ADR-011); parse errors become diagnostics; parse files in parallel only if measurement shows it is needed.
+- Build: Bump `oxc-parser` to 0.160.0 first (this supersedes Dependabot #28, held for this task); parse each source file with `oxc-parser`; a small visitor helper; line/column from offsets (1-based, columns in UTF-16 code units; ADR-011); parse errors become diagnostics; parse files in parallel only if measurement shows it is needed.
 - Done when: a file with a syntax error is reported and skipped; the rest of the fixture scans.
+
+### T-021b · Parse source files in a killable process
+
+- Status: todo (session 2, after T-021 merges; Sreeram, 2026-12-05, ADR-026)
+- Depends on: T-021
+- Human review: no
+- Build: foundational (Opus), hostile input. Sreeram named the task "killable-process parsing"; the scope here is Claude's reading and session 2's T-021 notes decide the details. A parse that runs away on a hostile source file must be stoppable: run the parse in a child process (or worker) that the scanner kills after a time limit, and turn a killed or crashed parse into a Diagnostic that names the file and never echoes content. The scan goes on. Measure the cost of the process and batch files if it matters; record the choice in an ADR.
+- Done when: a file that makes the parser exceed the limit is killed and reported, and the rest of the fixture scans; ordinary files parse with the same results as in T-021. This task being merged by Dec 10 is the decision point in ADR-026.
 
 ### T-022 · Next.js 16: synchronous request APIs
 
 - Status: todo
-- Depends on: T-021, T-019
+- Depends on: T-021, T-021b, T-019
 - Human review: no
 - Build: detect `cookies()`, `headers()`, `draftMode()` from `next/headers` used without `await` or `use()`; `params`/`searchParams` props read without `await` in pages, layouts and route handlers.
 - Done when: positive fixture (6 cases) and negative fixture (awaited, `use()`, aliased import, unrelated `cookies` function) all behave correctly.
@@ -288,6 +343,7 @@ Guardrails (Sreeram, 2026-11-23):
 - Human review: yes (you own the npm and GitHub accounts)
 - Build: trademark search for Neukee (USPTO, EUIPO, India; ADR-008), Changesets, and a release workflow that publishes through **npm trusted publishing (OIDC)** from GitHub Actions, which adds provenance automatically. No npm token is ever stored in GitHub (ADR-009). Action version tags.
 - Done when: a dry-run release produces correct packages; nothing is published yet.
+- Note: the catalog ships in `@neukee/cli` from T-033b.
 
 ### T-054 · Documentation
 
@@ -308,6 +364,14 @@ Guardrails (Sreeram, 2026-11-23):
 ## Phase 5 — Post-launch (first 2 weeks)
 
 Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. T-013, T-035 and T-036 moved here on 2026-11-23 (ADR-017). T-026 and T-038 were deferred too and come last. Nothing here blocks T-055.
+
+### T-005e · Windows: the opened-file check can return a file outside the root
+
+- Status: todo, post-launch (Sreeram, 2026-12-05, ADR-026), unless it turns out to be a skip or crash bug
+- Depends on: T-005b
+- Human review: yes (security)
+- Build: foundational (Opus), security. `discovery-race.test.ts > does not return a file opened through an external directory symlink` failed on `verify (windows-latest, Node 24)` in three CI runs on 2026-12-04 (image `windows-2025-vs2026` 20261129.326.1, Node v24.22.3): `discoverFiles` returned the content of a file outside the root (`expected true to be false`). It passed on a rerun on another runner, on every Node 22 run, and on 2026-12-01 (image 20261123.321.1). Hypothesis, not confirmed: `readFileOnce` trusts `dev` and `ino` equality between the opened handle and `statSync(path)`, and on Windows two different files can compare equal; the race test reverts its swap before `realpathSync` runs. First step: a diagnostic run on a branch that prints `dev`, `ino`, size, `mtimeMs` and `birthtimeMs` of the inside and outside files on the Windows runner. Then make the check stronger than inode equality (more fields on Windows, or another way to know which file the handle is), keeping every existing race test.
+- Done when: the cause is recorded in an ADR-015 bullet; a new test fails on the old check; the race test passes repeatedly (a loop of at least 50 runs) on `windows-latest` with Node 24 in CI.
 
 ### T-017 · Lockfile: yarn.lock v1
 
