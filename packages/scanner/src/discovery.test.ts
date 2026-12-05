@@ -452,6 +452,136 @@ describe("file discovery", () => {
     expect(diagnosticsOf(events).some((d) => d.message.includes("is a negation"))).toBe(false);
   });
 
+  // Real lockfiles are larger than the 1 MiB file cap, so the three known lockfile names are read
+  // up to 16 MiB, the lockfile reader's own cap (T-015b, ADR-015). The name is the directory
+  // entry's own: never a path, a case variant or the content.
+  const MIB = 1024 * 1024;
+  const LOCKFILE_OVER_CAP =
+    "This lockfile is larger than 16 MiB, so it was not read and its dependencies were not checked.";
+
+  it.each(["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml"])(
+    "reads %s in full above 1 MiB, up to 16 MiB, at any depth",
+    (name) => {
+      const root = copyFixture();
+      mkdirSync(join(root, "apps/web"), { recursive: true });
+      writeFileSync(join(root, name), Buffer.alloc(2 * MIB, 0x61));
+      writeFileSync(join(root, "apps/web", name), Buffer.alloc(16 * MIB, 0x62));
+      const events = Array.from(discoverFiles(root));
+      const files = events.flatMap((event) => (event.type === "file" ? [event.file] : []));
+      expect(files.find((file) => file.path === name)?.content).toHaveLength(2 * MIB);
+      expect(files.find((file) => file.path === `apps/web/${name}`)?.content).toHaveLength(
+        16 * MIB,
+      );
+      expect(diagnosticsOf(events)).toEqual([]);
+    },
+  );
+
+  it("skips a lockfile over 16 MiB, and says so", () => {
+    const root = copyFixture();
+    writeFileSync(join(root, "package-lock.json"), Buffer.alloc(16 * MIB + 1, 0x61));
+    const events = Array.from(discoverFiles(root));
+    expect(paths(events)).not.toContain("package-lock.json");
+    expect(events.filter((event) => event.type === "skipped")).toHaveLength(1);
+    expect(diagnosticsOf(events)).toEqual([
+      { level: "warning", message: LOCKFILE_OVER_CAP, file: "package-lock.json" },
+    ]);
+  });
+
+  it("keeps the 1 MiB cap for every other name, whatever the content", () => {
+    const root = copyFixture();
+    const names = [
+      "yarn.lock",
+      "package-lock.json.bak",
+      "my-package-lock.json",
+      "Package-Lock.json",
+      "PNPM-LOCK.YAML",
+      " package-lock.json",
+      "lockfile.json",
+    ];
+    for (const name of names) writeFileSync(join(root, name), Buffer.alloc(2 * MIB, 0x61));
+    // Looking like a lockfile does not make a file one.
+    writeFileSync(
+      join(root, "data.json"),
+      `{"lockfileVersion":3,"packages":{}}${" ".repeat(2 * MIB)}`,
+    );
+    const events = Array.from(discoverFiles(root));
+    expect(paths(events).filter((path) => [...names, "data.json"].includes(path))).toEqual([]);
+    expect(events.filter((event) => event.type === "skipped")).toHaveLength(names.length + 1);
+    expect(diagnosticsOf(events)).toEqual([]);
+  });
+
+  it("treats a folder or a link named like a lockfile as before", () => {
+    const root = copyFixture();
+    mkdirSync(join(root, "package-lock.json"));
+    writeFileSync(join(root, "package-lock.json", "big.txt"), Buffer.alloc(2 * MIB, 0x61));
+    writeFileSync(join(root, "package-lock.json", "small.txt"), "x");
+    const target = join(root, "..", "lockfile-target");
+    mkdirSync(target);
+    writeFileSync(join(target, "inside.txt"), "outside the root");
+    symlinkSync(target, join(root, "pnpm-lock.yaml"), "junction");
+    const events = Array.from(discoverFiles(root));
+    // The folder is walked and its files keep the 1 MiB cap; the link is skipped and reported.
+    expect(paths(events)).toContain("package-lock.json/small.txt");
+    expect(paths(events)).not.toContain("package-lock.json/big.txt");
+    expect(paths(events)).not.toContain("pnpm-lock.yaml/inside.txt");
+    expect(diagnosticsOf(events).map((diagnostic) => diagnostic.file)).toEqual(["pnpm-lock.yaml"]);
+    expect(events.filter((event) => event.type === "skipped")).toHaveLength(2);
+  });
+
+  // An oversized package.json hides engines.node and the dependency ranges, so it is reported;
+  // other oversized files are only counted (Sreeram, 2026-12-05).
+  const PACKAGE_JSON_OVER_CAP =
+    "This package.json is larger than 1 MiB, so it was not read and its engines.node and dependencies were not checked.";
+
+  it("skips a package.json over 1 MiB at any depth, and says so", () => {
+    const root = copyFixture();
+    mkdirSync(join(root, "apps/web"), { recursive: true });
+    writeFileSync(join(root, "package.json"), Buffer.alloc(MIB + 1, 0x61));
+    writeFileSync(join(root, "apps/web/package.json"), Buffer.alloc(2 * MIB, 0x61));
+    const events = Array.from(discoverFiles(root));
+    expect(paths(events)).not.toContain("package.json");
+    expect(paths(events)).not.toContain("apps/web/package.json");
+    expect(
+      diagnosticsOf(events).sort((a, b) => (a.file ?? "").localeCompare(b.file ?? "")),
+    ).toEqual([
+      { level: "warning", message: PACKAGE_JSON_OVER_CAP, file: "apps/web/package.json" },
+      { level: "warning", message: PACKAGE_JSON_OVER_CAP, file: "package.json" },
+    ]);
+  });
+
+  it("reads a package.json of exactly 1 MiB", () => {
+    const root = copyFixture();
+    writeFileSync(join(root, "package.json"), Buffer.alloc(MIB, 0x61));
+    const events = Array.from(discoverFiles(root));
+    const file = events.flatMap((event) => (event.type === "file" ? [event.file] : []));
+    expect(file.find((f) => f.path === "package.json")?.content).toHaveLength(MIB);
+    expect(diagnosticsOf(events)).toEqual([]);
+  });
+
+  it("stays silent about oversized files that only look like a package.json", () => {
+    const root = copyFixture();
+    mkdirSync(join(root, "lookalikes/folder/package.json"), { recursive: true });
+    writeFileSync(
+      join(root, "lookalikes/folder/package.json/big.txt"),
+      Buffer.alloc(2 * MIB, 0x61),
+    );
+    writeFileSync(join(root, "lookalikes/folder/package.json/small.txt"), "x");
+    const names = [
+      "package.json.bak",
+      "my-package.json",
+      "Package.json",
+      " package.json",
+      "package.json5",
+    ];
+    for (const name of names)
+      writeFileSync(join(root, "lookalikes", name), Buffer.alloc(2 * MIB, 0x61));
+    const events = Array.from(discoverFiles(root));
+    expect(paths(events).filter((path) => path.startsWith("lookalikes/"))).toEqual([
+      "lookalikes/folder/package.json/small.txt",
+    ]);
+    expect(diagnosticsOf(events)).toEqual([]);
+  });
+
   it("matches a .gitignore against itself as a file, and folder-only rules never match files", () => {
     const root = copyFixture();
     writeFileSync(join(root, ".gitignore"), "/.gitignore\n");

@@ -276,6 +276,28 @@ describe("discovery path races", () => {
     },
   );
 
+  // Only a file that is too large gets a "larger than" warning, not any file skipped for another reason.
+  for (const name of ["package-lock.json", "package.json"]) {
+    it.skipIf(process.platform === "win32")(
+      `does not call a ${name} swapped for a FIFO too large`,
+      async () => {
+        await setupRace();
+        race.target = join(race.nested, name);
+        await writeFile(race.target, "{}");
+        race.mode = "fifo";
+
+        const events = Array.from(discoverFiles(race.root));
+        expect(race.didSwap).toBe(true);
+        expect(pathsOf(events)).not.toContain(`nested/${name}`);
+        expect(events.filter((event) => event.type === "skipped")).toHaveLength(1);
+        const messages = events.flatMap((event) =>
+          event.type === "diagnostic" ? [event.diagnostic.message] : [],
+        );
+        expect(messages.filter((message) => message.includes("MiB"))).toEqual([]);
+      },
+    );
+  }
+
   it("returns files in name order whatever order the file system lists them", async () => {
     await setupRace();
     await writeFile(join(race.root, "a.txt"), "a");
