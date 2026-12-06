@@ -4,7 +4,7 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ---
 
-## ADR-028 · pnpm-lock.yaml reader: a line reader, not a YAML parser (T-016, 2026-12-06)
+## ADR-029 · pnpm-lock.yaml reader: a line reader, not a YAML parser (T-016, 2026-12-06)
 
 - **Context:** T-016 reads `pnpm-lock.yaml` into the same `LockedPackage` as the npm reader (ADR-025). It was first built on the `yaml` library, walking the syntax tree without ever expanding aliases, as a new scanner dependency. Measured on 16 MiB files (macOS arm64, Node 24), that design fails on hostile input in a way no guard closes:
   - a real-shaped 14.4 MiB lockfile (54,709 packages) took 3.8 to 4.5 s and 850 MB, so the library costs about 60 bytes of memory per byte of lockfile;

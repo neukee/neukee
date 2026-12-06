@@ -12,7 +12,7 @@ import { compare, isPackageName, type LockedPackage, type LockfileRead } from ".
  * This is a reader for the lines pnpm writes, not a YAML parser: block mappings, with plain or
  * quoted keys and one-line values, comments, and `- ` items. A YAML parser builds a node for every
  * token, which cost up to a kilobyte each, and eight million tokens in 16 MiB ran node out of
- * memory (ADR-028). Here every line is read once, nothing but the packages found is kept, and a
+ * memory (ADR-029). Here every line is read once, nothing but the packages found is kept, and a
  * line that isn't in that form refuses the file. Never throws: anything unreadable becomes a
  * diagnostic that doesn't echo the file's content, because scanned files are hostile
  * (ARCHITECTURE §7).
@@ -119,7 +119,7 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
     } else if (depth === 3 && top === "packages") {
       // pnpm 6 flags a package with lifecycle scripts or a native build `requiresBuild: true`. The
       // version 9 specification has no such field, so it is read wherever it appears, and a version
-      // 9 file's missing flag means nothing (`noInstallScriptFlag`, ADR-028).
+      // 9 file's missing flag means nothing (`noInstallScriptFlag`, ADR-029).
       if (key === "requiresBuild" && current !== undefined && isTrue(inline)) {
         current.requiresBuild = true;
       }

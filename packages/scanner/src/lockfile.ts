@@ -30,7 +30,7 @@ export interface LockfileRead {
    * Set when the format documents no install-script flag (pnpm lockfile 9): a package's
    * `hasInstallScript` is true only if the file happens to flag it, and false says nothing about its
    * scripts, so T-020 reports that instead of "none found". Absent for npm 2 and 3 and for pnpm 6,
-   * which record one (ADR-028).
+   * which record one (ADR-029).
    */
   noInstallScriptFlag?: true;
 }
