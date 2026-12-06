@@ -211,6 +211,8 @@ The scanner reads code that belongs to someone else. Its guarantees:
 5. **Supply chain.** Few dependencies, pinned Actions, npm provenance, a lockfile committed, Renovate/Dependabot on our own repo.
 6. **Trust boundary.** Catalog files are trusted package content. Every file in a scanned repository is hostile. Readers of scanned files get the full defenses (T-005: one file handle per read, a size cap, regular files only, no-follow or realpath containment). The catalog loader keeps only cheap guards (safe YAML, a size cap, no symlinks); races that need write access to the package folder are out of scope, because that access already allows editing the entries (ADR-014).
 
+   **Known limit, accepted for v0.1.0 (ADR-030).** A file read checks the path twice (`statSync`, then `realpathSync`), and Node has no `openat`, so a parent folder swapped between the two lookups can let an outside file's content through. Exploiting it needs write access to the repository during the scan. The folder-listing race can put an outside file's name into a diagnostic, never its content.
+
 ## 8. Quality gate (every change, no exceptions)
 
 `pnpm verify` runs, in order: typecheck → lint → tests (unit, rule fixtures, snapshot tests on fixture repos). CI runs the same command on Node 22 and 24, on Linux and Windows.

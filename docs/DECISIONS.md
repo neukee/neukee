@@ -4,6 +4,39 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ---
 
+## ADR-030 · Decisions of 2026-12-06: accepted limits, CI timeouts, the audit rule, merging while CodeRabbit is rate-limited, pnpm signals (Sreeram)
+
+- **Context:** answers to the REVIEW-QUEUE items that waited on Sreeram, and two instructions given while the free CodeRabbit allowance was used up.
+- **Decision:**
+  - **Residual file-read races accepted for v0.1.0, and documented.** `statSync` then `realpathSync` are two lookups, and Node has no `openat`, so a parent folder swapped between them can let an outside file's content through; it needs write access to the repository during the scan. ARCHITECTURE §7 item 6 now says so. The same limit covers the folder-listing race (outside file names, never contents).
+  - **A depth cap for deep folder trees on Windows is post-launch** (REVIEW-QUEUE; nested generators overflow around 8,000 levels, and PATH_MAX stops that on Linux and macOS).
+  - **`timeout-minutes` on every CI job is approved** and lands in its own PR: verify 15, quality 10, preview 10, scorecard 10, nightly mutation 90 (T-038 tunes the last once the nightly run passes).
+  - **`pnpm audit`:** advisories in runtime dependencies are fixed before launch; dev-only ones are listed for Sreeram, who decides. `pnpm audit --prod` is clean (2026-12-06). The nine advisories found are all under `@stryker-mutator/core` 10.1.1 (REVIEW-QUEUE).
+  - **CodeRabbit's free review allowance is used up, so it doesn't block a merge.** A PR that passes the four-line check, has green CI and carries the reviewer's PASS for its head SHA merges without waiting for CodeRabbit; the PR and PROGRESS say "CodeRabbit skipped: rate limit". At most one `@coderabbitai review` an hour is requested when the allowance refills, parser PRs first (T-021b, #37). Nothing else in "Merging" changes: `.claude/` changes, CI changes, new dependencies and core type or schema changes still need Sreeram, and `CLAUDE.md` keeps its wording until he approves an edit.
+  - **T-020 and pnpm:** emit the diagnostic when the lockfile records no install-script flag (`noInstallScriptFlag`, ADR-029). Then, after reading pnpm's official documentation, use `onlyBuiltDependencies` (in `package.json` under `pnpm`, and in `pnpm-workspace.yaml`) as a second signal, and say in the finding which signal fired.
+- **Consequences:** REVIEW-QUEUE rows for the first four items move to "Reviewed". The pnpm signal is T-020's to build, and its catalog entry still needs an official source read first.
+
+## ADR-031 · Expansion order after v0.1.0 (2026-12-06, Sreeram)
+
+- **Context:** the scanner is built for Node.js and Next.js, but the product is a verification tool for upgrades, and customers run other runtimes and frameworks. The order below is a direction, not launch scope: the Dec 15 date and the launch scope don't change.
+- **Decision:**
+  - **January 2027:** an MCP server, and an anti-cheat check that flags an agent's change that adds `@ts-ignore` or `eslint-disable`, widens a type to `any`, skips or deletes tests, or downgrades a dependency to get a green build.
+  - **January to February:** React 19, Vite, Express 5, Prisma.
+  - **February to March:** Bun, Yarn, Nuxt and Remix.
+  - **April 22, 2027:** Node 27 on its release day.
+  - **Q2 2027:** Python (uv and pip lockfiles, Python version drift, Django and FastAPI).
+  - **Later:** Go, Java, Rust.
+  - **Each new framework or language ships as a rule pack with a validation run on real repositories before it is announced** (the T-050 method: an answer key of merged upgrades, every row verified first).
+- **What in the code is tied to Node and Next today** (checked 2026-12-07; nothing is fixed now, because none of it is tiny and in scope; each item is a REVIEW-QUEUE row for after launch):
+  - `Tool` is the closed union `"node" | "next" | "react" | "prisma"`, repeated in the report schema (`Target.tool`, `ReportTarget.tool`, both enums), in `catalog.ts` (the `TOOLS` record) and in the CLI's supported targets and default (`scan-command.ts`). A new tool is one line in each. It is a schema change, so it needs the compatibility policy (ARCHITECTURE §5) and, since the root object forbids extra properties, an older validator rejects a report with a new `tool` value.
+  - `detected` is `{ node: string[], packageManager?, frameworks: Record<string, string> }`. `frameworks` is open; `node` is a top-level key for one runtime. Python or Go need a sibling `runtimes` map, which is a schema addition.
+  - `LockedPackage.version` is "normalized by semver" and `isPackageName` is npm's rule. PEP 440 versions (`2.0.0rc1`), PEP 503 names, Go pseudo-versions and Maven coordinates fit neither, so each ecosystem needs its own reader shape or an `ecosystem` field with its own comparison.
+  - The catalog's `introducedIn` must match `^\d+\.\d+\.\d+$` (Go's `1.23` fails it) and `OFFICIAL_HOSTS` is a closed list that needs an ADR line per host (python.org, go.dev and each framework's own site).
+  - `runtime-findings.ts` and `runtime-sources.ts` read the `node` target, `.nvmrc`, `engines.node` and `volta`; `node-releases.ts` is Node's schedule. A Python pack needs its own sources and schedule module, as a sibling, not a generalisation of these.
+  - Source rules run on `oxc-parser`, which reads JavaScript and TypeScript only. Python or Go source rules need another parser, which is a new dependency and an ADR, and a parser for hostile input also needs the killable-process rule (ADR-027).
+  - Already neutral: finding `ruleId` (any lowercase `a/b` id), `sourceUrl` (any https URL), `severity`, `locations`, the discovery and `.gitignore` layers, and the `fixtures/` layout.
+- **Consequences:** the post-launch tasks are listed in `docs/TASKS.md` under "Post-launch expansion". Their dates are targets, and each ships only after its validation run.
+
 ## ADR-027 · `scan()` doesn't parse source files until parsing can be killed; T-021's parser choices (2026-12-06)
 
 - **Context:** T-021 (PR #34, built by session 2, merged as `9c1e8e1`) adds `parseSource` in `packages/scanner/src/ast.ts`: `oxc-parser` 0.160.0 (it supersedes Dependabot #28, now closed), 1-based line and UTF-16 column from offsets, and parser failures as diagnostics. Building it showed that a hostile source file can end the scanner's process and that no in-process guard is complete (oxc-parser 0.159 and 0.160.0, macOS arm64, Node 24):

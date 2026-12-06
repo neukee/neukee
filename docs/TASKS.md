@@ -177,7 +177,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-033d · Mutation run: the CLI test that calls `process.chdir`
 
-- Status: in review (session 1, PR #38, branch `t-033d-no-chdir`)
+- Status: done (PR #38, `146a95e`, 2026-12-06; CodeRabbit skipped: rate limit). The nightly mutation run still fails for a second reason: see T-038.
 - Depends on: T-033
 - Human review: no
 - Why (session 2's finding, recorded 2026-11-29): the one test that calls `process.chdir` (`packages/cli/src/run.test.ts`, "scans the folder it is run in when no path is given") can't run in a worker thread, where Node doesn't allow `chdir`. Vitest runs it in a forked process, so `pnpm test` passes, but Stryker's vitest runner fails on it, which breaks the nightly mutation run and the incremental runs on pull requests.
@@ -241,7 +241,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-016 · Lockfile: pnpm-lock.yaml
 
-- Status: in review (session 1, PR #37, branch `t-016-pnpm-lockfile`; Opus review)
+- Status: in review (session 1, PR #37, branch `t-016-pnpm-lockfile`). Opus: CHANGES REQUIRED twice (8adf021, fcd857b), both fixed; third review of `1f2f006` pending. About 410 changed source lines against the guideline of 300: a size waiver is Sreeram's to give (the shared helpers moving to `lockfile.ts` alone don't get it under).
 - Depends on: T-015
 - Human review: no
 - Build: lockfile versions 6, 7 (if present), 9; importers for workspaces.
@@ -261,8 +261,9 @@ Guardrails (Sreeram, 2026-11-23):
 - Status: todo
 - Depends on: T-015, T-016
 - Human review: no
-- Build: from the lockfile's install-script flags only (npm `hasInstallScript`, and pnpm's equivalent if its lockfile format records one: check the format before relying on it), flag each dependency that runs an install script, typically a native build. Such a package has to be rebuilt, and often updated, for a new Node major. No version table, no network lookups (ADR-013). One catalog entry with an official source explaining why native addons depend on the Node version, fetched and quoted, never from memory. The finding names the package and the lockfile line. It says the flag shows an install script, which is usually but not always a native build.
-- Done when: a fixture lockfile with an install-script dependency produces the finding at the right line; a lockfile without one produces none; a lockfile in a format that records no such flag produces a diagnostic, not a guess. This is the headline finding of the outreach pitch.
+- Build: from the lockfile's install-script flags (npm `hasInstallScript`; pnpm 6 `requiresBuild`), flag each dependency that runs an install script, typically a native build. Such a package has to be rebuilt, and often updated, for a new Node major. No version table, no network lookups (ADR-013). One catalog entry with an official source explaining why native addons depend on the Node version, fetched and quoted, never from memory. The finding names the package and the lockfile line. It says the flag shows an install script, which is usually but not always a native build.
+- Done when: a fixture lockfile with an install-script dependency produces the finding at the right line; a lockfile without one produces none; a lockfile in a format that records no such flag (`LockfileRead.noInstallScriptFlag`: every pnpm 9 and 10 lockfile, ADR-029) produces a diagnostic, not a guess. This is the headline finding of the outreach pitch.
+- Second signal for pnpm (Sreeram, 2026-12-06, ADR-030): after the diagnostic, read pnpm's official documentation first (record the URL and the sentence), then use `onlyBuiltDependencies` (`pnpm.onlyBuiltDependencies` in `package.json`, and `pnpm-workspace.yaml`) as a second signal. The finding states which signal fired (lockfile flag, or `onlyBuiltDependencies`). The documentation is read before any code is written.
 
 ### T-021 · AST infrastructure
 
@@ -480,6 +481,7 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 - Depends on: T-033
 - Human review: no
 - Build: raise the Stryker `break` threshold to 80% for `packages/core` and `packages/scanner` by strengthening tests (never by excluding files without an ADR).
+- Why this is not just a threshold (found 2026-12-06): the nightly mutation job has failed 13 of its last 14 runs, always in Stryker's initial test run. The first cause was T-033d (done). The second, reproduced locally with `pnpm exec stryker run --dryRunOnly`: once Stryker instruments `packages/scanner/src/gitignore.ts`, the hostile-rule matching tests run far slower and time out ("2,000 rules of many question marks", 5 s default, locally; the 60 s `reports once when the scan's matching budget runs out` test in `discovery.test.ts`, on CI). Fix first, by tests and not by excluding the file: a per-test timeout that scales when Stryker runs them, or the same bounds measured in steps rather than seconds. Later causes may follow.
 - Done when: the nightly mutation job passes at 80%.
 
 ## Phase 6 — Benchmark (by April 30, 2027)
@@ -491,6 +493,74 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 - Human review: yes (each regression is checked against its GitHub issue)
 - Build: `bench/` with 50 real upgrade regressions from public GitHub issues (Node.js and Next.js majors, pg, Prisma, undici, ioredis): the repo and commit, the upgrade, the issue link, and a reproduction test. A runner reports catch rates for: tests alone, the scanner, record/replay tools where runnable, and the engine once it exists.
 - Done when: 50 cases reproduce; results table published in `bench/README.md` (target: public by April 30, 2027).
+
+## Phase 7 — Post-launch expansion (ADR-031; not launch scope)
+
+Not counted in the launch total, and no change to the Dec 15 date. Dates are targets (Sreeram, 2026-12-06). Each framework or language ships as a rule pack, and is announced only after a validation run on real repositories (the T-050 method). Everything here is `todo`, and none of it starts before T-055.
+
+### P-000 · Make the schemas and the scanner ready for a second ecosystem
+
+- Status: todo (target: January 2027)
+- Depends on: T-055
+- Human review: yes (a report schema change)
+- Build: the items in ADR-031 "What in the code is tied to Node and Next today": an open `tool` (or a catalog of tools) in the report schema, the catalog and the CLI targets instead of the closed union; a `runtimes` map next to `detected.node`; `introducedIn` and `LockedPackage.version` for versions that aren't semver; `OFFICIAL_HOSTS` per pack. Follows the `schemaVersion` compatibility policy.
+- Done when: a second tool is added by a catalog pack and one line of configuration, with no change to the schema, and `pnpm check:all` passes.
+
+### P-001 · MCP server
+
+- Status: todo (target: January 2027)
+- Depends on: T-055
+- Human review: yes
+- Build: an MCP server that lets an agent run the scanner on a repository and read the report. Read-only, local, no network.
+- Done when: an agent session can ask "what breaks if I move this repository to Node 24?" and get the report's findings.
+
+### P-002 · Anti-cheat check for agent changes
+
+- Status: todo (target: January 2027)
+- Depends on: T-055
+- Human review: yes
+- Build: flag a change that adds `@ts-ignore` or `eslint-disable`, widens a type to `any`, skips or deletes tests, or downgrades a dependency, which an agent can do to get a green build.
+- Done when: fixtures for each of the four behaviors produce the finding, and the clean versions produce none.
+
+### P-003 · Rule packs: React 19, Vite, Express 5, Prisma
+
+- Status: todo (target: January to February 2027)
+- Depends on: P-000
+- Human review: yes (each catalog entry has an official source, read first)
+- Build: one pack per tool, a validation run on real repositories before each is announced.
+- Done when: per pack, the validation run's answer key is met and published.
+
+### P-004 · Bun, Yarn, Nuxt and Remix
+
+- Status: todo (target: February to March 2027)
+- Depends on: P-000; T-017 and T-018 for the Yarn lockfiles
+- Human review: yes
+- Build: lockfile and package-manager support for Bun and Yarn; rule packs for Nuxt and Remix.
+- Done when: as P-003.
+
+### P-005 · Node 27 on its release day
+
+- Status: todo (target: April 22, 2027)
+- Depends on: T-055
+- Human review: yes
+- Build: the Node 27 release schedule entry and the catalog entries for what it removes, from nodejs.org's release notes, ready before the release and published the day it ships.
+- Done when: `--target node@27` works on the release day.
+
+### P-006 · Python
+
+- Status: todo (target: Q2 2027)
+- Depends on: P-000
+- Human review: yes
+- Build: uv and pip lockfiles, Python version drift (`.python-version`, `pyproject.toml`), Django and FastAPI packs; needs a source parser and its own ADR, with the killable-process rule of ADR-027.
+- Done when: a validation run on real Python repositories meets its answer key.
+
+### P-007 · Go, Java and Rust
+
+- Status: todo (later; no date)
+- Depends on: P-006
+- Human review: yes
+- Build: as P-006, one language at a time.
+- Done when: per language, as P-006.
 
 ## Phase E — Engine (after launch; detailed later)
 
