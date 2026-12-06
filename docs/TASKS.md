@@ -224,7 +224,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-015b · Discovery: known lockfiles up to 16 MiB
 
-- Status: in review (PR #33, branch `t-015b-lockfile-cap`; Opus PASS at `a2bdb4d`; the `package.json` warning is being added)
+- Status: done (PR #33, `ce9e949`, 2026-12-06)
 - Depends on: T-015
 - Human review: no
 - Build: foundational (Opus), hostile-input sizes (Sreeram, from session 2's T-015 notes, 2026-11-29). Discovery caps every file at 1 MiB (ARCHITECTURE §4), but real lockfiles are larger and T-015's parser accepts up to 16 MiB. Let the known lockfile names (`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`) through up to 16 MiB, matching the parser's cap; every other file keeps 1 MiB. The name is matched on the file's own name, never on its path or content.
@@ -241,7 +241,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-016 · Lockfile: pnpm-lock.yaml
 
-- Status: todo
+- Status: in progress (session 1, branch `t-016-pnpm-lockfile`; Opus reviews)
 - Depends on: T-015
 - Human review: no
 - Build: lockfile versions 6, 7 (if present), 9; importers for workspaces.
