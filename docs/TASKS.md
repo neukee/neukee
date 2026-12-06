@@ -241,7 +241,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-016 · Lockfile: pnpm-lock.yaml
 
-- Status: in review (session 1, PR #37, branch `t-016-pnpm-lockfile`). Opus: CHANGES REQUIRED twice (8adf021, fcd857b), both fixed; third review of `1f2f006` pending. About 410 changed source lines against the guideline of 300: a size waiver is Sreeram's to give (the shared helpers moving to `lockfile.ts` alone don't get it under).
+- Status: in review (session 1, PR #37, branch `t-016-pnpm-lockfile`). Opus: CHANGES REQUIRED three times (8adf021, fcd857b, 1f2f006); the first two were fixed, the third left only the size and three missing tests, which `790a0fb` (head, 125 tests) adds. It needs Sreeram's size waiver, then Opus's confirmation of the head. About 415 changed source lines against the guideline of 300: a size waiver is Sreeram's to give (the shared helpers moving to `lockfile.ts` alone don't get it under).
 - Depends on: T-015
 - Human review: no
 - Build: lockfile versions 6, 7 (if present), 9; importers for workspaces.
@@ -261,7 +261,7 @@ Guardrails (Sreeram, 2026-11-23):
 - Status: todo
 - Depends on: T-015, T-016
 - Human review: no
-- Build: from the lockfile's install-script flags (npm `hasInstallScript`; pnpm 6 `requiresBuild`), flag each dependency that runs an install script, typically a native build. Such a package has to be rebuilt, and often updated, for a new Node major. No version table, no network lookups (ADR-013). One catalog entry with an official source explaining why native addons depend on the Node version, fetched and quoted, never from memory. The finding names the package and the lockfile line. It says the flag shows an install script, which is usually but not always a native build.
+- Build: from the lockfile's install-script flags (npm `hasInstallScript`; pnpm `requiresBuild`, which a version 6 file always records and a version 9 file records only when the file happens to flag it: its absence says nothing, ADR-029), flag each dependency that runs an install script, typically a native build. Such a package has to be rebuilt, and often updated, for a new Node major. No version table, no network lookups (ADR-013). One catalog entry with an official source explaining why native addons depend on the Node version, fetched and quoted, never from memory. The finding names the package and the lockfile line. It says the flag shows an install script, which is usually but not always a native build.
 - Done when: a fixture lockfile with an install-script dependency produces the finding at the right line; a lockfile without one produces none; a lockfile in a format that records no such flag (`LockfileRead.noInstallScriptFlag`: every pnpm 9 and 10 lockfile, ADR-029) produces a diagnostic, not a guess. This is the headline finding of the outreach pitch.
 - Second signal for pnpm (Sreeram, 2026-12-06, ADR-030): after the diagnostic, read pnpm's official documentation first (record the URL and the sentence), then use `onlyBuiltDependencies` (`pnpm.onlyBuiltDependencies` in `package.json`, and `pnpm-workspace.yaml`) as a second signal. The finding states which signal fired (lockfile flag, or `onlyBuiltDependencies`). The documentation is read before any code is written.
 
@@ -276,7 +276,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-021b · Parse source files in a killable process
 
-- Status: in progress (session 2, branch `t-021b-killable-parse`; Sreeram, 2026-12-06, ADR-026)
+- Status: in review (session 2, PR #45, branch `t-021b-killable-parse`, head `5bece97`; ADR-028; its four-line check says "security model: yes", so Sreeram decides before it merges; Sreeram, 2026-12-06, ADR-026)
 - Depends on: T-021
 - Notes: the design points from T-021's build are in ADR-027; the crash payloads to test against are in `fixtures/repos/parser-crash/` (PR #35, merged). The PR provides a toggle for parsing source files in `scan()`: if T-022 and T-023 aren't merged by Dec 10, it is off for v0.1.0 and parsing returns with the Next.js rules (Sreeram, 2026-12-06, ADR-026). Its ADR is ADR-028; its size waiver (about 337 lines for the isolation code) is pre-approved.
 - Human review: no
@@ -481,7 +481,7 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 - Depends on: T-033
 - Human review: no
 - Build: raise the Stryker `break` threshold to 80% for `packages/core` and `packages/scanner` by strengthening tests (never by excluding files without an ADR).
-- Why this is not just a threshold (found 2026-12-06): the nightly mutation job has failed 13 of its last 14 runs, always in Stryker's initial test run. The first cause was T-033d (done). The second, reproduced locally with `pnpm exec stryker run --dryRunOnly`: once Stryker instruments `packages/scanner/src/gitignore.ts`, the hostile-rule matching tests run far slower and time out ("2,000 rules of many question marks", 5 s default, locally; the 60 s `reports once when the scan's matching budget runs out` test in `discovery.test.ts`, on CI). Fix first, by tests and not by excluding the file: a per-test timeout that scales when Stryker runs them, or the same bounds measured in steps rather than seconds. Later causes may follow.
+- Why this is not just a threshold (found 2026-12-06): the nightly mutation job has failed 13 of its last 14 runs, always in Stryker's initial test run. The first cause was T-033d (done). The second, reproduced locally with `pnpm exec stryker run --dryRunOnly`: once Stryker instruments `packages/scanner/src/gitignore.ts`, the hostile-rule matching tests run far slower and time out ("2,000 rules of many question marks", 5 s default, locally; the 60 s `reports once when the scan's matching budget runs out` test in `discovery.test.ts`, on CI). Stryker's own log recommends `ignoreStatic: true`, which would likely cut the run time sharply (a first full run is guessed at 25 to 60 minutes). Fix first, by tests and not by excluding the file: a per-test timeout that scales when Stryker runs them, or the same bounds measured in steps rather than seconds. A third (found by T-021b's Opus review, on a copy): Stryker's default type-check removal puts `// @ts-nocheck` at the top of fixture source files, which shifts line numbers (it fails `ast.test.ts` lines 485 and 491 on `main`); `disableTypeChecks: "packages/**/*.{js,ts}"` fixed it there (462 tests in 12 s, the mutation run in 1 min 6 s). Later causes may follow.
 - Done when: the nightly mutation job passes at 80%.
 
 ## Phase 6 — Benchmark (by April 30, 2027)
