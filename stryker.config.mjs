@@ -11,6 +11,9 @@ export default {
     "!packages/*/src/**/*.test.ts",
     "!packages/*/src/testing/**",
     "!packages/cli/src/index.ts",
+    // Run only inside the child process, where Stryker's coverage isn't collected (ADR-028).
+    "!packages/scanner/src/source-child.ts",
+    "!packages/scanner/src/source-watchdog.ts",
   ],
   reporters: ["clear-text", "progress", "html"],
   htmlReporter: { fileName: "reports/mutation/index.html" },

@@ -6,6 +6,13 @@ import { declaredValue, runtimeFindings } from "./runtime-findings.js";
 import { type NodeVersionDeclaration, readRuntimeSources } from "./runtime-sources.js";
 import { sourceChecker } from "./source-process.js";
 
+/**
+ * Whether source files are checked for syntax errors, in a child process (T-021b, ADR-028). Until
+ * T-022 adds the Next.js rules this is all the AST path produces: set it to false to leave source
+ * files alone (for a launch without T-022 and T-023, ADR-026), and back to true with those rules.
+ */
+const CHECK_SOURCE_FILES = true;
+
 export interface ScanOptions {
   /** The catalog's entries; every finding's knowledge (severity, fix, source) comes from them. */
   entries: readonly CatalogEntry[];
@@ -44,7 +51,7 @@ export function scan(
         diagnostics.push(...read.diagnostics);
         const dir = packageDirOf(event.file.path);
         if (dir !== undefined) packageDirs.push(dir);
-        sources.add(event.file);
+        if (CHECK_SOURCE_FILES) sources.add(event.file);
         break;
       }
       case "skipped":
@@ -57,7 +64,8 @@ export function scan(
         assertNever(event);
     }
   }
-  diagnostics.push(...sources.finish());
+  // One at a time: a repository can give more diagnostics than one call can take as arguments.
+  for (const diagnostic of sources.finish()) diagnostics.push(diagnostic);
   return {
     schemaVersion: 1,
     tool,

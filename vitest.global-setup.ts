@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 // The scanner parses source files in a child process that runs the built `dist/source-child.js`
-// (T-021b, ADR-027), so the tests need a build. This builds core and the scanner once, before any
+// (T-021b, ADR-028), so the tests need a build. This builds core and the scanner once, before any
 // test file starts, so the files that run in parallel don't build over each other. `dist` is ignored
 // by git.
 export default function setup(): void {

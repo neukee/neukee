@@ -16,7 +16,7 @@ import {
  * overflows its stack, and many recoverable errors, worst on one long line, exhaust memory (`x=1_;`
  * repeated: 60 KB took 2 GB, 125 KB aborted node). Neither can be caught. So the scanner never calls
  * `parseSource` in its own process: `scan()` reaches it only through source-process.ts, which runs
- * it in a child process that can be killed (T-021b, ADR-027).
+ * it in a child process that can be killed (T-021b, ADR-028).
  */
 
 export interface SourceFile {

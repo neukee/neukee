@@ -1,19 +1,23 @@
 import { writeSync } from "node:fs";
 import process from "node:process";
-import { workerData } from "node:worker_threads";
+import { parentPort, workerData } from "node:worker_threads";
 
 /**
  * Runs in a thread of the child (source-child.ts), because the main thread is stuck inside the
  * parser, in native code, when a file takes too long or uses too much memory. It watches which
  * file the main thread is on and, when one has taken more than the time limit or the process has
  * grown past the memory limit, says so on stdout and kills the whole process. The parent reads the
- * message and knows it was a limit, not a crash. The memory limit is on the resident size of the
+ * message and knows it was a limit, not a crash. It first claims the file, so that a file the main
+ * thread has just finished is never blamed, and the main thread never answers a file it claimed. The memory limit is on the resident size of the
  * process because V8's own cap (`--max-old-space-size`) doesn't hold it: with the cap at 512 MB,
  * 125 KB of `x=1_;` still reached 5 GB before node gave up.
  */
 
 interface WatchdogData {
-  /** The main thread stores the number of the file it is on, counting from 1; 0 between files. */
+  /**
+   * The main thread stores the number of the file it is on, counting from 1, and 0 between files.
+   * The watchdog stores -1 for a file it has claimed.
+   */
   state: Int32Array;
   limitMs: number;
   memoryMb: number;
@@ -33,7 +37,9 @@ function isWatchdogData(value: unknown): value is WatchdogData {
 }
 
 const data: unknown = workerData;
-if (!isWatchdogData(data)) throw new Error("The watchdog was started without its state.");
+if (!isWatchdogData(data) || parentPort === null) {
+  throw new Error("The watchdog was started without its state.");
+}
 const { state, limitMs, memoryMb } = data;
 const memoryLimit = memoryMb * 1024 * 1024;
 
@@ -45,15 +51,18 @@ setInterval(() => {
   if (current !== seen) {
     seen = current;
     since = now;
-  } else if (current !== 0 && now - since > limitMs) {
-    stop({ i: current - 1, stopped: "time" });
-  } else if (current !== 0 && process.memoryUsage.rss() > memoryLimit) {
-    stop({ i: current - 1, stopped: "memory" });
+  } else if (current > 0 && now - since > limitMs) {
+    stop(current, "time");
+  } else if (current > 0 && process.memoryUsage.rss() > memoryLimit) {
+    stop(current, "memory");
   }
 }, 20);
+// Said last: the child starts parsing only when it knows the limits are being watched.
+parentPort.postMessage("ready");
 
-function stop(message: { i: number; stopped: "time" | "memory" }): never {
-  writeSync(1, `${JSON.stringify(message)}\n`);
+/** Claims the file, which fails if the main thread has moved on, and then ends the process. */
+function stop(current: number, reason: "time" | "memory"): void {
+  if (Atomics.compareExchange(state, 0, current, -1) !== current) return;
+  writeSync(1, `${JSON.stringify({ i: current - 1, stopped: reason })}\n`);
   process.kill(process.pid, "SIGKILL");
-  throw new Error("Unreachable: the process was killed.");
 }

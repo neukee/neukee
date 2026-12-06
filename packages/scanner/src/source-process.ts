@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Diagnostic } from "@neukee/core";
 import { isSourceFile, type SourceFile } from "./ast.js";
 
 /**
- * Checks source files in a child process that can be killed (T-021b, ADR-027). The parser is
+ * Checks source files in a child process that can be killed (T-021b, ADR-028). The parser is
  * native code that hostile input can crash, run out of memory or keep busy, and none of that can be
  * caught in this process. So the files go to source-child.ts in batches, and what comes back is
  * only diagnostics, never source text.
@@ -19,7 +20,9 @@ export interface Limits {
   fileMs: number;
   /**
    * The size the child's process may grow to while it works on one file. It is checked by the
-   * child's watchdog, because V8's `--max-old-space-size` doesn't bound the parser's memory.
+   * child's watchdog, because V8's `--max-old-space-size` doesn't bound the parser's memory. It is
+   * the size of the whole process, so a file that ends just under it can make the next file in the
+   * same child look too big (ADR-028).
    */
   memoryMb: number;
 }
@@ -31,7 +34,10 @@ export interface Limits {
 const DEFAULT_LIMITS: Limits = { fileMs: 2000, memoryMb: 1024 };
 const MAX_BATCH_FILES = 1000;
 const MAX_BATCH_BYTES = 16 * 1024 * 1024;
-/** After this many files have ended a child, the rest aren't tried: a repository of hostile files can't hold a scan forever. */
+/**
+ * After this many files have ended a child, the rest aren't tried. Files that stay just under the
+ * limits aren't counted, so this bounds the hostile files that end a child, not the time they take.
+ */
 const MAX_FAILURES = 25;
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 /** On top of the limit for each file, for starting the child and loading the parser. */
@@ -146,6 +152,8 @@ function runChild(files: readonly SourceFile[], limits: Limits, entry: string): 
       timeout: limits.fileMs * files.length + START_MS,
       killSignal: "SIGKILL",
       stdio: ["pipe", "pipe", "ignore"],
+      // Not the scanned repository, which is where the scanner is usually run from.
+      cwd: dirname(entry),
       windowsHide: true,
     },
   );
@@ -172,8 +180,9 @@ function readAnswers(output: string, files: readonly SourceFile[]): ChildRun {
     const file = files[done];
     if (file === undefined || !isRecord(answer) || answer.i !== done) continue;
     if (answer.stopped === "time" || answer.stopped === "memory") {
+      // The child is killed right after saying so, so whatever follows isn't from a working child.
       stopped = answer.stopped;
-      continue;
+      break;
     }
     const checked = checkDiagnostics(answer.d, file.path);
     if (checked === undefined) continue;

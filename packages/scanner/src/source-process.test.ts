@@ -1,11 +1,13 @@
+import { copyFileSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Diagnostic } from "@neukee/core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { parseSource, type SourceFile } from "./ast.js";
 import { type Limits, sourceChecker } from "./source-process.js";
 
-// Source files are hostile input and the parser is native code (T-021b, ADR-027): these tests feed
+// Source files are hostile input and the parser is native code (T-021b, ADR-028): these tests feed
 // it input that ends its process, and check that the scanner lives and goes on to the next file.
 // The children run are the built ones in `dist` (vitest.global-setup.ts builds them).
 
@@ -65,14 +67,15 @@ describe("sourceChecker, with the real child", { timeout: 60_000 }, () => {
     expect(check(files)).toHaveLength(3);
   });
 
-  it("does nothing when there is no source file", () => {
-    expect(check([])).toEqual([]);
-    expect(
-      check([
-        { path: "package.json", content: "{" },
-        { path: "a.txt", content: "(" },
-      ]),
-    ).toEqual([]);
+  it("starts no child when there is no source file", () => {
+    // A child that can't run would give a diagnostic for each file it was handed.
+    const entry = stub("does-not-exist.mjs");
+    expect(check([], { entry })).toEqual([]);
+    const others = [
+      { path: "package.json", content: "{" },
+      { path: "a.txt", content: "(" },
+    ];
+    expect(check(others, { entry })).toEqual([]);
   });
 
   it("survives a file that overflows the parser's stack, and checks the files around it", () => {
@@ -181,6 +184,31 @@ describe("sourceChecker, with the real child", { timeout: 60_000 }, () => {
   });
 });
 
+const scannerDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+const copies: string[] = [];
+afterEach(() => {
+  for (const copy of copies.splice(0)) rmSync(copy, { recursive: true, force: true });
+});
+
+describe("sourceChecker, with a child that has lost its watchdog", { timeout: 60_000 }, () => {
+  it("parses nothing, so a file can't run without a limit", () => {
+    // The built child and parser, copied to where the watchdog's file isn't: its thread can't start.
+    const copy = mkdtempSync(join(tmpdir(), "neukee-child-"));
+    copies.push(copy);
+    for (const name of ["source-child.js", "ast.js"]) {
+      copyFileSync(join(scannerDir, "dist", name), join(copy, name));
+    }
+    symlinkSync(join(scannerDir, "node_modules"), join(copy, "node_modules"), "junction");
+    const started = Date.now();
+    const diagnostics = check([{ path: "slow.mjs", content: SLOW }, broken("b.ts")], {
+      entry: join(copy, "source-child.js"),
+      limits: { fileMs: 300, memoryMb: 1024 },
+    });
+    expect(diagnostics).toEqual([crashed("slow.mjs"), crashed("b.ts")]);
+    expect(Date.now() - started).toBeLessThan(20_000);
+  });
+});
+
 describe("sourceChecker, with a child that misbehaves", { timeout: 60_000 }, () => {
   const limits = { fileMs: 400, memoryMb: 512 };
 
@@ -204,10 +232,42 @@ describe("sourceChecker, with a child that misbehaves", { timeout: 60_000 }, () 
   });
 
   it("refuses a diagnostic that has a made-up level, is too long, or holds control characters", () => {
-    const files = [good("a.ts"), good("b.ts"), good("c.ts"), good("d.ts")];
+    // The fifth, e.ts, gets 21 good diagnostics, one more than a file can have.
+    const files = ["a", "b", "c", "d", "e"].map((name) => good(`${name}.ts`));
     expect(check(files, { entry: stub("bad-diagnostics.mjs"), limits })).toEqual(
       files.map((file) => crashed(file.path)),
     );
+  });
+
+  it("blames the file a stop line names, and takes nothing after it", () => {
+    // The watchdog said file 0 ran out of time, then an answer for it arrives anyway.
+    const diagnostics = check([good("src/a.ts"), good("src/b.ts")], {
+      entry: stub("stopped-then-answers.mjs"),
+      limits,
+    });
+    const tookLonger = (path: string): Diagnostic => ({
+      level: "error",
+      message:
+        "Checking this file took longer than 0.4 seconds, so it was stopped and findings in it are missing.",
+      file: path,
+    });
+    expect(diagnostics).toEqual([tookLonger("src/a.ts"), tookLonger("src/b.ts")]);
+  });
+
+  it("hands the child at most 1,000 files at a time", () => {
+    const files = Array.from({ length: 2100 }, (_, i) => good(`src/${i}.ts`));
+    const sizes = check(files, { entry: stub("batch-size.mjs"), limits }).map((d) => d.message);
+    expect(sizes).toEqual(["batch of 1000", "batch of 1000", "batch of 100"]);
+  });
+
+  it("hands the child about 16 MiB at a time, and a file bigger than that alone", () => {
+    const comment = `/*${"x".repeat(1_000_000)}*/`;
+    const files = Array.from({ length: 19 }, (_, i) => ({ path: `src/${i}.ts`, content: comment }));
+    const sizes = check(files, { entry: stub("batch-size.mjs"), limits }).map((d) => d.message);
+    expect(sizes).toEqual(["batch of 17", "batch of 2"]);
+    const huge = { path: "src/huge.ts", content: `/*${"x".repeat(20 * 1024 * 1024)}*/` };
+    const alone = check([huge], { entry: stub("batch-size.mjs"), limits });
+    expect(alone.map((d) => d.message)).toEqual(["batch of 1"]);
   });
 
   it("kills a child that never answers, after the limit for the batch", () => {

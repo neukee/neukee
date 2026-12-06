@@ -174,7 +174,7 @@ describe("scan: runtime findings", () => {
 });
 
 // Source files are hostile input to a native parser, so scan() only parses them in a child process
-// (T-021b, ADR-027). These payloads end a parser that runs in the scanner's own process.
+// (T-021b, ADR-028). These payloads end a parser that runs in the scanner's own process.
 describe("scan: source files", { timeout: 60_000 }, () => {
   const ENGINES = JSON.stringify({ name: "app", engines: { node: "18.x" } });
   /** The brackets cancel for the bracket guard, but the parser's stack overflows. */
