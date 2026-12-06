@@ -23,7 +23,7 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
 - **Sreeram's own tasks, not blockers (2026-12-05):** the browser-only kit steps (org avatar and display name, the social preview image, pins, his profile's company and bio), the `Venu2328/Venu2328` profile PR, and the NEWKEY pronunciation and trademark check before the T-053 search.
 - **Decided 2026-12-05 (Sreeram):** the #24 preview check passed on Nov 27 (173 files, exit 0). PR #32 merges and its history is accepted, no force-push (`dd73fee` is 20 lines, no secret, no large file). T-005e is post-launch unless it is a skip or crash bug. An oversized `package.json` gets a warning inside T-015b. Schedule: ADR-026.
 - **`/checkpoint`:** Sreeram runs it on Saturday, Nov 28, after the thin path (2026-11-24).
-- **Next dated checkpoint:** Dec 10, the decision point of ADR-026 (T-021b merged, or launch without T-022 and T-023; 3 days from Dec 7). Then Dec 14, scanner runs on 10 public repos (7 days), and launch Tuesday, Dec 15 (8 days, ADR-024). 14 launch tasks remain: about 2 a day needed against about 1.2 recently, so the Dec 14 checkpoint is at risk by roughly 2 to 5 days. Options were decided on 2026-12-05 (ADR-026).
+- **Next dated checkpoint:** Dec 10, the decision point of ADR-026 as amended on 2026-12-06 (T-022 and T-023 merged, or source parsing is turned off for v0.1.0 with T-021b's toggle; T-021b merging alone does not meet it; 3 days from Dec 7). Then Dec 14, scanner runs on 10 public repos (7 days), and launch Tuesday, Dec 15 (8 days, ADR-024). 14 launch tasks remain: about 2 a day needed against about 1.2 recently, so the Dec 14 checkpoint is at risk by roughly 2 to 5 days. Options were decided on 2026-12-05 (ADR-026).
 
 ## Dated checkpoints
 
@@ -43,7 +43,7 @@ From `docs/BRIEF.md` §7. `/checkpoint` updates the status column.
 ## Current state
 
 - **Phase:** 1 — Detectors (the thin path T-033 is done)
-- **Current task:** T-016 (pnpm lockfile), in review; next T-020, T-019, T-032. Session 2: T-021b
+- **Current task:** T-016 (pnpm lockfile), in review; next T-020 (part 1 built locally at `7278cf3`, no PR yet), T-019, T-032. Session 2: T-021b
 - **Scanner launch target:** Tuesday, December 15, 2026 (ADR-013, moved by ADR-024)
 - **On track?** Sreeram moved launch to Dec 15 on 2026-11-30 (ADR-017's fallback, ADR-024): full scope, no quality cuts, checkpoint Dec 14.
 
@@ -94,7 +94,7 @@ One row per finished task. Size: S (under 1 session), M (1–2 sessions), L (3+)
 
 Sreeram's notes and each session's summary. Newest first.
 
-### 2026-12-07 · #38 merged; two Opus reviews of T-016; the Dec 6 decisions recorded
+### 2026-12-07 · #38 merged; three Opus reviews of T-016; the Dec 6 decisions recorded
 
 - **Merged:** #38 (T-033d, `146a95e`). CodeRabbit's free allowance was used up, so Sreeram's instruction applied: four-line check clean, Sonnet PASS at the head, CI green, "CodeRabbit skipped: rate limit" in the PR (ADR-030).
 - **T-016, Opus reviews:** CHANGES REQUIRED at `8adf021`: `semver.valid()` threw and caught on every non-version (2.5 µs each), so 3.3 million short keys took 16 s at 16 MiB; the ADR's "worst 0.5 s" was wrong; pnpm's `? key` / `: value` pairs for keys over 1024 characters were refused; pnpm 11's environment document was refused; the size. Fixed in `fcd857b` with a linear version pattern (worst of 50 hostile shapes now 2.6 s and 639 MB), explicit keys, the environment document, and tests for the surviving mutations; the two CodeRabbit product-code findings were fixed there too. CHANGES REQUIRED at `fcd857b`: the one-line-dependency refusal ran before the version check, so pnpm 7 lockfiles lost their advice; fixed in `1f2f006`, with prerelease tests and the tests whose mutations survived. CHANGES REQUIRED at `1f2f006`: only the size (Sreeram's waiver) and three tests whose mutations survived, added in `790a0fb`.
