@@ -148,7 +148,8 @@ function runChild(files: readonly SourceFile[], limits: Limits, entry: string): 
       input: JSON.stringify(files.map(({ path, content }) => ({ path, content }))),
       encoding: "utf8",
       maxBuffer: MAX_OUTPUT_BYTES,
-      // The child's own watchdog is what normally stops a file; this is for a child that has none.
+      // The child's watchdog is what stops a file. This is for one that died after it started, or
+      // whose kill failed: a child with no watchdog from the start parses nothing.
       timeout: limits.fileMs * files.length + START_MS,
       killSignal: "SIGKILL",
       stdio: ["pipe", "pipe", "ignore"],

@@ -62,17 +62,23 @@ describe("the parser-crash fixture", () => {
     }
   });
 
-  // scan() doesn't parse source files until parsing runs in a killable child process (ADR-027).
-  // If it did, this test would end the test process. T-021b changes this test to expect one
-  // diagnostic per payload and the findings of the readable files.
-  it("is scanned today without parsing a source file", () => {
+  // scan() parses source files only in a child process that can be killed (ADR-028), so each payload
+  // gives one diagnostic and nothing else is lost. Without that, this test would end the test process.
+  it("is scanned with one diagnostic for each payload, and the rest of the repository", {
+    timeout: 60_000,
+  }, () => {
     const { entries } = loadCatalog(`${repoRoot}catalog`);
     const target: ReportTarget = { tool: "node", version: "26", source: "flag" };
     const report = scan(fixture, [target], { name: "neukee", version: "0.0.0" }, { entries });
     expect(validateReport(report).valid).toBe(true);
-    expect(report.diagnostics).toEqual([]);
+    // Which guard or limit stopped a payload depends on the machine (a slow one can reach the time
+    // limit before the memory limit), so this checks that each payload is named once, and good.ts not.
+    expect(report.diagnostics.map((diagnostic) => diagnostic.file)).toEqual(
+      Object.keys(PAYLOADS)
+        .map((name) => `src/${name}`)
+        .sort(),
+    );
     expect(report.detected.node).toEqual([">=18"]);
-    // package.json, good.ts and every payload were read, and none was parsed.
     expect(report.stats.filesScanned).toBe(2 + Object.keys(PAYLOADS).length);
   });
 });

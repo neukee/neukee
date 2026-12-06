@@ -187,25 +187,34 @@ describe("sourceChecker, with the real child", { timeout: 60_000 }, () => {
 const scannerDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const copies: string[] = [];
 afterEach(() => {
-  for (const copy of copies.splice(0)) rmSync(copy, { recursive: true, force: true });
+  for (const copy of copies.splice(0)) {
+    // The link first, so that removing the folder can't follow it into the scanner's node_modules.
+    rmSync(join(copy, "node_modules"), { force: true });
+    rmSync(copy, { recursive: true, force: true });
+  }
 });
 
 describe("sourceChecker, with a child that has lost its watchdog", { timeout: 60_000 }, () => {
   it("parses nothing, so a file can't run without a limit", () => {
-    // The built child and parser, copied to where the watchdog's file isn't: its thread can't start.
+    // The built child and parser, copied away from the scanner's folder, with node_modules linked.
     const copy = mkdtempSync(join(tmpdir(), "neukee-child-"));
     copies.push(copy);
-    for (const name of ["source-child.js", "ast.js"]) {
+    for (const name of ["source-child.js", "ast.js", "source-watchdog.js"]) {
       copyFileSync(join(scannerDir, "dist", name), join(copy, name));
     }
     symlinkSync(join(scannerDir, "node_modules"), join(copy, "node_modules"), "junction");
-    const started = Date.now();
-    const diagnostics = check([{ path: "slow.mjs", content: SLOW }, broken("b.ts")], {
+    const options = {
       entry: join(copy, "source-child.js"),
-      limits: { fileMs: 300, memoryMb: 1024 },
-    });
-    expect(diagnostics).toEqual([crashed("slow.mjs"), crashed("b.ts")]);
-    expect(Date.now() - started).toBeLessThan(20_000);
+      limits: { fileMs: 2000, memoryMb: 1024 },
+    };
+    const files = [broken("a.ts"), good("b.ts")];
+
+    // The control: with its watchdog the copy parses, so the copy itself is sound.
+    expect(check(files, options)).toEqual([syntaxError("a.ts")]);
+
+    // Without the watchdog's file its thread can't start, and the child ends before any answer.
+    rmSync(join(copy, "source-watchdog.js"));
+    expect(check(files, options)).toEqual([crashed("a.ts"), crashed("b.ts")]);
   });
 });
 
@@ -229,6 +238,17 @@ describe("sourceChecker, with a child that misbehaves", { timeout: 60_000 }, () 
       limits,
     });
     expect(diagnostics).toEqual([crashed("src/a.ts"), crashed("src/b.ts")]);
+  });
+
+  it("ignores an answer for a file that isn't in the batch", () => {
+    const diagnostics = check([good("src/a.ts"), good("src/b.ts")], {
+      entry: stub("extra-answer.mjs"),
+      limits,
+    });
+    expect(diagnostics).toEqual([
+      { level: "warning", message: "from the stub", file: "src/a.ts" },
+      { level: "warning", message: "from the stub", file: "src/b.ts" },
+    ]);
   });
 
   it("refuses a diagnostic that has a made-up level, is too long, or holds control characters", () => {

@@ -8,9 +8,12 @@ import { parentPort, workerData } from "node:worker_threads";
  * file the main thread is on and, when one has taken more than the time limit or the process has
  * grown past the memory limit, says so on stdout and kills the whole process. The parent reads the
  * message and knows it was a limit, not a crash. It first claims the file, so that a file the main
- * thread has just finished is never blamed, and the main thread never answers a file it claimed. The memory limit is on the resident size of the
- * process because V8's own cap (`--max-old-space-size`) doesn't hold it: with the cap at 512 MB,
- * 125 KB of `x=1_;` still reached 5 GB before node gave up.
+ * thread has just finished is never blamed, and the main thread never answers a file the watchdog
+ * has claimed.
+ *
+ * The memory limit is on the resident size of the process because V8's own cap
+ * (`--max-old-space-size`) doesn't hold it: with the cap at 512 MB, 125 KB of `x=1_;` still reached
+ * 5 GB before node gave up.
  */
 
 interface WatchdogData {

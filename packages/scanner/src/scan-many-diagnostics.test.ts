@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import type { Diagnostic } from "@neukee/core";
 import { loadCatalog } from "@neukee/core";
 import { describe, expect, it, vi } from "vitest";
@@ -34,9 +35,9 @@ describe("scan with very many source diagnostics", () => {
 });
 
 function fileURLToRepo(): string {
-  return new URL("../../../fixtures/repos/empty/", import.meta.url).pathname;
+  return fileURLToPath(new URL("../../../fixtures/repos/empty/", import.meta.url));
 }
 
 function fileURLToCatalog() {
-  return loadCatalog(new URL("../../../catalog", import.meta.url).pathname).entries;
+  return loadCatalog(fileURLToPath(new URL("../../../catalog", import.meta.url))).entries;
 }
