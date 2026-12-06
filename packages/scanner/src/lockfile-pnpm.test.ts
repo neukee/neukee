@@ -125,7 +125,7 @@ describe("fixtures written in pnpm's lockfile format from the npm fixture's pack
 
   it("accepts a leading byte order mark without moving any line", () => {
     const lf = fixture("pnpm", "v9", "pnpm-lock.yaml");
-    expect(read(`﻿${lf}`)).toEqual(read(lf));
+    expect(read(`${String.fromCodePoint(0xfeff)}${lf}`)).toEqual(read(lf));
   });
 });
 
