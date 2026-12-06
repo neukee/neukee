@@ -10,7 +10,8 @@ import { compare, isPackageName, type LockedPackage, type LockfileRead } from ".
  * top).
  *
  * This is a reader for the lines pnpm writes, not a YAML parser: block mappings, with plain or
- * quoted keys and one-line values, comments, and `- ` items. A YAML parser builds a node for every
+ * quoted keys (and `? key` / `: value` pairs for keys over 1024 characters) and one-line values,
+ * comments, and `- ` items. A YAML parser builds a node for every
  * token, which cost up to a kilobyte each, and eight million tokens in 16 MiB ran node out of
  * memory (ADR-029). Here every line is read once, nothing but the packages found is kept, and a
  * line that isn't in that form refuses the file. Never throws: anything unreadable becomes a
@@ -20,10 +21,17 @@ import { compare, isPackageName, type LockedPackage, type LockfileRead } from ".
 
 /** Characters, not bytes; discovery caps bytes before the text gets here. */
 const MAX_CHARS = 16 * 1024 * 1024;
-/** pnpm writes at most about 12 levels of keys (a package's `peerDependenciesMeta` is the deepest). */
+/** pnpm writes at most 5 levels of keys (a package's `peerDependenciesMeta` is the deepest). */
 const MAX_DEPTH = 16;
 const DECLARATIONS = ["dependencies", "devDependencies", "optionalDependencies"];
 const NOT_A_KEY = "[]{}&*!|>%@`,";
+// semver's valid() throws and catches on every string that isn't a version, 2.5 µs each, and a
+// hostile file of three million of them took 16 s. This is semver.org's own pattern (linear, and
+// capped at semver's 256 characters); valid() is left to refuse numbers too large to count.
+const IDENTIFIER = String.raw`(?:0|[1-9]\d*|\d*[A-Za-z-][\dA-Za-z-]*)`;
+const SEMVER = new RegExp(
+  String.raw`^v?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-${IDENTIFIER}(?:\.${IDENTIFIER})*)?(?:\+[\dA-Za-z-]+(?:\.[\dA-Za-z-]+)*)?$`,
+);
 const INVALID =
   "isn't in the form pnpm writes (a merge conflict, a tab for indentation or a file cut short is the usual cause)";
 
@@ -68,6 +76,8 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
   // Lines from this indentation on belong to the value of the previous key (a block scalar, a
   // folded string, the fields of a `- ` item), not to the structure.
   let valueFrom = Number.POSITIVE_INFINITY;
+  let expectColon: number | undefined; // the indentation of a `? key` line that awaits its `: value`
+  let skipping = false; // inside the environment document pnpm 11 may write first
 
   let lineNumber = 0;
   for (let start = 0; start <= text.length; ) {
@@ -78,19 +88,51 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
     lineNumber++;
     start = end + (text.charCodeAt(end) === 13 && text.charCodeAt(end + 1) === 10 ? 2 : 1);
 
+    // pnpm 11 may write an environment document, then `---`, then the lockfile itself.
+    if (skipping) {
+      skipping = line !== "---";
+      continue;
+    }
+    if (lineNumber === 1 && line === "---") {
+      skipping = true;
+      continue;
+    }
+
     let indent = 0;
     while (line.charCodeAt(indent) === 32) indent++;
-    const s = line.slice(indent);
+    let s = line.slice(indent);
     if (s.charCodeAt(0) === 9 && s.trim() !== "") return fail(INVALID); // a tab can't indent
     if (s.trim() === "" || s.charCodeAt(0) === 35) continue; // blank, or a comment
     if (indent >= valueFrom) continue;
     valueFrom = Number.POSITIVE_INFINITY;
+    if (expectColon !== undefined) {
+      // The value of a `? key`: its first entry follows the colon, the rest are two columns in.
+      if (indent !== expectColon || !(s === ":" || s.startsWith(": "))) return fail(INVALID);
+      expectColon = undefined;
+      s = s.slice(1).trimStart();
+      if (s === "" || s.charCodeAt(0) === 35) continue;
+      indent += 2;
+    }
     if (s === "-" || s.startsWith("- ")) {
-      if (keys.length === 0) return fail(INVALID); // a list that no key owns
+      // A list that no key owns, or that `packages` or `importers` would own: either is a file
+      // whose packages or direct dependencies would be missed without a word.
+      if (
+        keys.length === 0 ||
+        (keys.length === 1 && (keys[0] === "packages" || keys[0] === "importers"))
+      )
+        return fail(INVALID);
       valueFrom = indent + 1;
       continue;
     }
-    const parsed = readKeyLine(s);
+    let parsed: { key: string; inline: Inline } | undefined;
+    if (s.startsWith("? ")) {
+      // pnpm writes a key of more than 1024 characters as `? key`, its value on the lines after.
+      const long = inlineValue(s.slice(1));
+      parsed = long.kind === "scalar" ? { key: long.text, inline: { kind: "none" } } : undefined;
+      expectColon = indent;
+    } else {
+      parsed = readKeyLine(s);
+    }
     if (parsed === undefined) return fail(INVALID);
 
     while (indents.length > 0 && (indents[indents.length - 1] ?? 0) >= indent) {
@@ -123,16 +165,18 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       if (key === "requiresBuild" && current !== undefined && isTrue(inline)) {
         current.requiresBuild = true;
       }
-    } else if (key === "version" && inline.kind === "scalar") {
+    } else {
       // An importer's dependency: `importers > project > field > alias > version`, or, for the
       // root project of a version 6 file, `field > alias > version`.
       const at = top === "importers" ? 2 : 0;
       const field = keys[at];
       const alias = keys[at + 1];
-      const isImporter = top === "importers" && depth === 5;
-      const isRoot = top !== undefined && DECLARATIONS.includes(top) && depth === 3;
-      if ((isImporter || isRoot) && field !== undefined && DECLARATIONS.includes(field)) {
-        if (alias !== undefined) declared.push({ alias, version: inline.text });
+      if (field !== undefined && DECLARATIONS.includes(field)) {
+        // pnpm writes each dependency as a block; one on a line would be read as transitive.
+        if (depth === at + 2 && inline.kind !== "none") return fail(INVALID);
+        if (depth === at + 3 && key === "version" && inline.kind === "scalar") {
+          if (alias !== undefined) declared.push({ alias, version: inline.text });
+        }
       }
     }
 
@@ -143,6 +187,8 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       valueFrom = indent + 1;
     }
   }
+
+  if (skipping || expectColon !== undefined) return fail(INVALID); // cut short
 
   const version = majorVersion(versionText);
   if (version !== 6 && version !== 9) {
@@ -185,7 +231,6 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       });
     } else {
       earlier.hasInstallScript ||= entry.requiresBuild;
-      earlier.line = Math.min(earlier.line, entry.line);
     }
   }
 
@@ -193,7 +238,7 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
   if (unread > 0) {
     diagnostics.push({
       level: "warning",
-      message: `${unread} ${unread === 1 ? "entry" : "entries"} in this lockfile's packages section use a name, version or form the scanner doesn't read, so the scan may miss packages or direct dependencies. If the lockfile was edited by hand, regenerate it with pnpm install.`,
+      message: `${unread} ${unread === 1 ? "entry" : "entries"} in this lockfile's packages section use a name, version or form the scanner doesn't read (a git, tarball or file dependency, for one), so the scan may miss packages or direct dependencies.`,
       file: file.path,
     });
   }
@@ -209,14 +254,14 @@ function readKeyLine(s: string): { key: string; inline: Inline } | undefined {
   if (first === "'" || first === '"') {
     const quoted = readQuoted(s);
     if (quoted === undefined) return undefined;
-    const after = s.slice(quoted.end).trimStart();
+    const after = s.slice(quoted.end);
     if (!after.startsWith(":") || (after.length > 1 && after.charAt(1) !== " ")) return undefined;
     return { key: quoted.value, inline: inlineValue(after.slice(1)) };
   }
   // Characters that start something other than a plain key: flow collections, anchors, aliases,
   // tags, block scalars, directives and reserved indicators.
   if (NOT_A_KEY.includes(first)) return undefined;
-  for (let colon = s.indexOf(":"); colon !== -1; colon = s.indexOf(":", colon + 1)) {
+  for (let colon = s.indexOf(":", 1); colon !== -1; colon = s.indexOf(":", colon + 1)) {
     if (colon + 1 === s.length || s.charAt(colon + 1) === " ") {
       return { key: s.slice(0, colon).trimEnd(), inline: inlineValue(s.slice(colon + 1)) };
     }
@@ -295,8 +340,13 @@ function nameAndVersion(id: string): { name: string; version: string } | undefin
   const at = base.lastIndexOf("@");
   if (at <= 0) return undefined;
   const name = base.slice(0, at);
-  const version = valid(base.slice(at + 1));
-  return isPackageName(name) && version !== null ? { name, version } : undefined;
+  if (!isPackageName(name)) return undefined;
+  const version = versionOf(base.slice(at + 1));
+  return version === null ? undefined : { name, version };
+}
+
+function versionOf(text: string): string | null {
+  return text.length <= 256 && SEMVER.test(text) ? valid(text) : null;
 }
 
 /**
@@ -311,6 +361,6 @@ function importedInstall(
   const peers = withoutSlash.indexOf("(");
   const base = peers === -1 ? withoutSlash : withoutSlash.slice(0, peers);
   if (base.lastIndexOf("@") > 0) return nameAndVersion(withoutSlash);
-  const version = valid(base);
-  return isPackageName(alias) && version !== null ? { name: alias, version } : undefined;
+  const version = versionOf(base);
+  return version === null ? undefined : { name: alias, version };
 }

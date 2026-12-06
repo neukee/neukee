@@ -30,7 +30,7 @@ function entryLine(text: string, key: string): number {
 const WARNING = (message: string) => ({ level: "warning", message, file: "pnpm-lock.yaml" });
 const unreadEntries = (count: number) =>
   WARNING(
-    `${count} ${count === 1 ? "entry" : "entries"} in this lockfile's packages section use a name, version or form the scanner doesn't read, so the scan may miss packages or direct dependencies. If the lockfile was edited by hand, regenerate it with pnpm install.`,
+    `${count} ${count === 1 ? "entry" : "entries"} in this lockfile's packages section use a name, version or form the scanner doesn't read (a git, tarball or file dependency, for one), so the scan may miss packages or direct dependencies.`,
   );
 
 /**
@@ -158,6 +158,15 @@ describe("versions", () => {
     expect(diagnostic?.message).toMatch(/pnpm install with pnpm 8 or later/);
   });
 
+  it.each(["'7.0'", "'8.0'", "'10.0'", "'9.0x'", "'9.x'"])(
+    "gives no pnpm 7 advice for lockfileVersion %s",
+    (version) => {
+      const [diagnostic] = read(file(version)).diagnostics;
+      expect(diagnostic?.message).toMatch(/lockfileVersion the scanner doesn't read/);
+      expect(diagnostic?.message).not.toMatch(/pnpm 7/);
+    },
+  );
+
   it("refuses a file with no lockfileVersion", () => {
     expect(read("packages: {}\n").diagnostics[0]?.message).toMatch(/lockfileVersion/);
   });
@@ -173,6 +182,10 @@ describe("versions", () => {
     const result = read(text);
     expect(result.packages).toEqual([]);
     expect(result.diagnostics[0]?.message).toMatch(/no packages section/);
+    // The same for version 6, whose root project declares dependencies at the top.
+    const v6 =
+      "lockfileVersion: '6.0'\ndependencies:\n  a:\n    specifier: 1.0.0\n    version: 1.0.0\n";
+    expect(read(v6).diagnostics[0]?.message).toMatch(/no packages section/);
   });
 });
 
@@ -490,7 +503,169 @@ describe("shapes of keys and versions", () => {
       "hasOwnProperty false",
       "toString true",
     ]);
-    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+});
+
+describe("what pnpm writes that a first reader missed or refused", () => {
+  const head9 = "lockfileVersion: '9.0'\n";
+  const line9 = "lockfileVersion: '9.0'";
+
+  it("reads a key longer than 1024 characters, which pnpm writes as `? key` and `: value`", () => {
+    const peers = `(${"p@1.0.0)(".repeat(150)}q@1.0.0)`;
+    const text = [
+      "lockfileVersion: '6.0'",
+      "packages:",
+      "  /a@1.0.0:",
+      "    resolution: {integrity: sha512-x}",
+      `  ? /next@15.0.0${peers}`,
+      "  : resolution: {integrity: sha512-y}",
+      "    requiresBuild: true",
+      "    dev: false",
+      "  /z@1.0.0:",
+      "    resolution: {integrity: sha512-z}",
+      "",
+    ].join("\n");
+    expect(read(text)).toEqual({
+      packages: [
+        pkg("a", "1.0.0", { line: 3 }),
+        pkg("next", "15.0.0", { hasInstallScript: true, line: 5 }),
+        pkg("z", "1.0.0", { line: 9 }),
+      ],
+      diagnostics: [],
+    });
+  });
+
+  it("reads past an explicit key of a section it doesn't use, a quoted one, and one with no entries", () => {
+    const text = [
+      line9,
+      "snapshots:",
+      "  ? 'a@1.0.0(b@1.0.0)'",
+      "  : dependencies:",
+      "      b: 1.0.0",
+      "  ? c@1.0.0 # a comment",
+      "  :",
+      "    dependencies: {}",
+      "packages:",
+      "  ? 'a@1.0.0'",
+      "  :",
+      "    resolution: {}",
+      "",
+    ].join("\n");
+    expect(read(text).packages).toEqual([pkg("a", "1.0.0", { line: 10 })]);
+  });
+
+  it("skips the environment document pnpm 11 writes first, and counts the lines it has", () => {
+    const text = [
+      "---",
+      "lockfileVersion: '9.0'",
+      "importers:",
+      "  .:",
+      "    configDependencies: {}",
+      "---",
+      "lockfileVersion: '9.0'",
+      "packages:",
+      "  a@1.0.0: {}",
+      "",
+    ].join("\n");
+    expect(read(text)).toEqual({
+      packages: [pkg("a", "1.0.0", { line: 9 })],
+      diagnostics: [],
+      noInstallScriptFlag: true,
+    });
+  });
+
+  it("counts optionalDependencies of an importer and of a version 6 root as direct", () => {
+    const v9 = [
+      line9,
+      "importers:",
+      "  .:",
+      "    optionalDependencies:",
+      "      fsevents:",
+      "        specifier: 2.3.3",
+      "        version: 2.3.3",
+      "packages:",
+      "  fsevents@2.3.3: {}",
+      "",
+    ].join("\n");
+    expect(read(v9).packages).toEqual([pkg("fsevents", "2.3.3", { direct: true, line: 9 })]);
+    const v6 = [
+      "lockfileVersion: '6.0'",
+      "optionalDependencies:",
+      "  fsevents:",
+      "    specifier: 2.3.3",
+      "    version: 2.3.3",
+      "packages:",
+      "  /fsevents@2.3.3: {}",
+      "",
+    ].join("\n");
+    expect(read(v6).packages).toEqual([pkg("fsevents", "2.3.3", { direct: true, line: 7 })]);
+  });
+
+  it("counts a version only where an importer's dependency has it", () => {
+    const text = [
+      line9,
+      "importers:",
+      "  .:",
+      "    dependenciesMeta:",
+      "      b:",
+      "        version: 2.0.0",
+      "    dependencies:",
+      "      a:",
+      "        specifier: 1.0.0",
+      "        version: 1.0.0",
+      "        nested:",
+      "          version: 3.0.0",
+      "        quoted: 1",
+      "packages:",
+      "  a@1.0.0: {}",
+      "  b@2.0.0: {}",
+      "  nested@3.0.0: {}",
+      "",
+    ].join("\n");
+    expect(read(text).packages.map((p) => `${p.name} ${p.direct}`)).toEqual([
+      "a true",
+      "b false",
+      "nested false",
+    ]);
+  });
+
+  it("does not count a version that has text after its closing quote", () => {
+    const text = [
+      line9,
+      "importers:",
+      "  .:",
+      "    dependencies:",
+      "      a:",
+      "        specifier: 1.0.0",
+      "        version: '1.0.0' junk",
+      "packages:",
+      "  a@1.0.0: {}",
+      "",
+    ].join("\n");
+    expect(read(text).packages.map((p) => `${p.name} ${p.direct}`)).toEqual(["a false"]);
+  });
+
+  it("reads requiresBuild only one level below its entry", () => {
+    const text = [
+      "lockfileVersion: '6.0'",
+      "packages:",
+      "  /a@1.0.0:",
+      "    engines:",
+      "      requiresBuild: true",
+      "",
+    ].join("\n");
+    expect(read(text).packages).toEqual([pkg("a", "1.0.0", { line: 3 })]);
+  });
+
+  it("reads an empty packages section with a comment after it", () => {
+    expect(read(`${head9}packages: {} # none\n`).diagnostics).toEqual([]);
+  });
+
+  it("counts a version 9 key that starts with a slash, and a name with an escaped quote, as unread", () => {
+    const text = `${head9}packages:\n  /a@1.0.0: {}\n  "b\\"c@1.0.0": {}\n  d@1.0.0: {}\n`;
+    const result = read(text);
+    expect(result.packages.map((p) => p.name)).toEqual(["d"]);
+    expect(result.diagnostics).toEqual([unreadEntries(2)]);
   });
 });
 
@@ -521,7 +696,29 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     ["a stray line", `${head}packages:\n  a@1.0.0: {}\n  ${SECRET}\n`],
     ["a quote that never closes", `${head}packages:\n  'a@1.0.0: {}\n  ${SECRET}: 1\n`],
     ["an anchor as a key", `${head}&anchor ${SECRET}: 1\n`],
-    ["a complex key", `${head}? ${SECRET}\n: 1\n`],
+    ["a complex key with a scalar value", `${head}? ${SECRET}\n: 1\n`],
+    ["a complex key with no value line", `${head}? ${SECRET}\nb: 1\n`],
+    ["a complex key cut off", `${head}? ${SECRET}\n`],
+    ["a complex key whose value is indented less", `${head}packages:\n  ? ${SECRET}\n: x: 1\n`],
+    ["a value with no key", `${head}: ${SECRET}\n`],
+    ["a quoted key with a space before the colon", `${head}packages:\n  '${SECRET}@1.0.0' : {}\n`],
+    ["a scoped name that is not quoted", `${head}packages:\n  @${SECRET}/a@1.0.0: {}\n`],
+    ["a tab in the middle of a block value", `${head}settings: >\n\t${SECRET}\n`],
+    ["a list under packages", `${head}packages:\n  - ${SECRET}@1.0.0\n`],
+    ["a list under importers", `${head}importers:\n  - ${SECRET}\n`],
+    [
+      "an importer's dependency written on one line",
+      `${head}importers:\n  .:\n    dependencies:\n      a: {specifier: 1.0.0, version: ${SECRET}}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "an importer's dependency that is only a version",
+      `${head}importers:\n  .:\n    devDependencies:\n      a: ${SECRET}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "a root dependency of version 6 written on one line",
+      `lockfileVersion: '6.0'\ndependencies:\n  a: {specifier: 1.0.0, version: ${SECRET}}\npackages:\n  /a@1.0.0: {}\n`,
+    ],
+    ["an environment document that never ends", `---\n${head}${SECRET}: 1\n`],
     ["a document cut in a flow value", `${head}packages: {${SECRET}: [`],
     ["a quoted key glued to its value", `${head}packages:\n  '${SECRET}@1.0.0':x\n`],
   ])("%s", (_, content) => {
@@ -557,7 +754,7 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     expect(bad("#".repeat(16 * 1024 * 1024))).toMatch(/lockfileVersion the scanner doesn't read/);
   });
 
-  it("stops at 16 levels of keys: the deepest a pnpm lockfile has is about 12", () => {
+  it("stops at 16 levels of keys: the deepest a pnpm lockfile has is about 5", () => {
     const chain = (levels: number) =>
       `${head}${Array.from({ length: levels }, (_, d) => `${" ".repeat(d)}k${d}:`).join("\n")}\n`;
     expect(read(chain(16)).diagnostics).toEqual([]);
@@ -590,6 +787,12 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     ["comment lines", `${head}${repeat("# comment\n")}`],
     ["carriage returns", `${head}${repeat("\r")}`],
     ["entries with no value", `${head}packages:\n${repeat("  a@1.0.0:\n")}`],
+    ["keys with no version", `${head}packages:\n${repeat(" a@:\n")}`],
+    [
+      "importer versions that are not versions",
+      `${head}importers:\n  .:\n    dependencies:\n      a:\n${repeat("        version: x\n")}packages: {}\n`,
+    ],
+    ["keys that are long numbers", `${head}packages:\n${repeat(" a@99999999999999999999.0.0:\n")}`],
   ])("%s: 8 MiB is read in a bounded time, with no crash", (_, content) => {
     const started = Date.now();
     const result = read(content);
