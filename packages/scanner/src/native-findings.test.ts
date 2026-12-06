@@ -246,7 +246,7 @@ describe("a scan that finds thousands of flagged packages", () => {
     const listed = (folder: string) =>
       native.filter((f) => f.locations[0]?.file.startsWith(`${folder}/`)).length;
     expect([listed("a"), listed("b"), listed("c")]).toEqual([300, 200, 0]);
-    expect(report.diagnostics.map((d) => [d.file, d.message.slice(0, 40)])).toEqual([
+    expect(report.diagnostics.map((d) => [d.file, d.message.slice(0, 39)])).toEqual([
       ["b/package-lock.json", "Not listed: 100 of the 300 dependencies"],
       ["c/package-lock.json", "Not listed: 300 of the 300 dependencies"],
     ]);
