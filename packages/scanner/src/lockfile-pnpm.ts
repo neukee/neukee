@@ -72,6 +72,7 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
   let versionText: string | undefined;
   let packagesSeen = false;
   let packagesUnreadable = false;
+  let oneLineDependency = false; // refused after the version check, so pnpm 7 gets its advice
   let current: Entry | undefined; // the `packages` entry whose lines are being read
   // Lines from this indentation on belong to the value of the previous key (a block scalar, a
   // folded string, the fields of a `- ` item), not to the structure.
@@ -110,7 +111,8 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       if (indent !== expectColon || !(s === ":" || s.startsWith(": "))) return fail(INVALID);
       expectColon = undefined;
       s = s.slice(1).trimStart();
-      if (s === "" || s.charCodeAt(0) === 35) continue;
+      const rest = inlineValue(s).kind;
+      if (rest === "none" || rest === "empty-map") continue; // nothing, a comment or `{}`
       indent += 2;
     }
     if (s === "-" || s.startsWith("- ")) {
@@ -172,8 +174,9 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       const field = keys[at];
       const alias = keys[at + 1];
       if (field !== undefined && DECLARATIONS.includes(field)) {
-        // pnpm writes each dependency as a block; one on a line would be read as transitive.
-        if (depth === at + 2 && inline.kind !== "none") return fail(INVALID);
+        // pnpm 6 and 9 write each dependency as a block; one on a line (pnpm 7 does) would be
+        // read as transitive.
+        if (depth === at + 2 && inline.kind !== "none") oneLineDependency = true;
         if (depth === at + 3 && key === "version" && inline.kind === "scalar") {
           if (alias !== undefined) declared.push({ alias, version: inline.text });
         }
@@ -199,6 +202,7 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
         : "",
     );
   }
+  if (oneLineDependency) return fail(INVALID);
   const signal: Pick<LockfileRead, "noInstallScriptFlag"> =
     version === 9 ? { noInstallScriptFlag: true } : {};
   if (packagesUnreadable) return fail("has a packages section that isn't a list of entries");

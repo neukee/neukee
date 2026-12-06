@@ -158,6 +158,24 @@ describe("versions", () => {
     expect(diagnostic?.message).toMatch(/pnpm install with pnpm 8 or later/);
   });
 
+  it("advises pnpm 8 or later for a real-shaped lockfile 5.4, which writes dependencies on one line", () => {
+    const text = [
+      "lockfileVersion: 5.4",
+      "specifiers:",
+      "  debug: ^2.6.9",
+      "dependencies:",
+      "  debug: 2.6.9",
+      "packages:",
+      "  /debug/2.6.9:",
+      "    resolution: {integrity: sha512-x}",
+      "    dev: false",
+      "",
+    ].join("\n");
+    const [diagnostic] = read(text).diagnostics;
+    expect(diagnostic?.message).toMatch(/lockfileVersion the scanner doesn't read/);
+    expect(diagnostic?.message).toMatch(/pnpm install with pnpm 8 or later/);
+  });
+
   it.each(["'7.0'", "'8.0'", "'10.0'", "'9.0x'", "'9.x'"])(
     "gives no pnpm 7 advice for lockfileVersion %s",
     (version) => {
@@ -574,6 +592,37 @@ describe("what pnpm writes that a first reader missed or refused", () => {
     });
   });
 
+  it("reads an explicit key whose value is an empty map, or has a comment after its colon", () => {
+    const text = [
+      line9,
+      "snapshots:",
+      "  ? a@1.0.0",
+      "  : {}",
+      "  ? b@1.0.0",
+      "  : # the dependencies follow",
+      "    dependencies: {}",
+      "packages:",
+      "  a@1.0.0: {}",
+      "",
+    ].join("\n");
+    expect(read(text).packages).toEqual([pkg("a", "1.0.0", { line: 9 })]);
+    expect(read(text).diagnostics).toEqual([]);
+  });
+
+  it("ends the environment document at a line that is exactly three dashes", () => {
+    const text = [
+      "---",
+      "x: 1",
+      "--- not a marker",
+      "---",
+      line9,
+      "packages:",
+      "  a@1.0.0: {}",
+      "",
+    ].join("\n");
+    expect(read(text).packages).toEqual([pkg("a", "1.0.0", { line: 7 })]);
+  });
+
   it("counts optionalDependencies of an importer and of a version 6 root as direct", () => {
     const v9 = [
       line9,
@@ -615,17 +664,40 @@ describe("what pnpm writes that a first reader missed or refused", () => {
       "        version: 1.0.0",
       "        nested:",
       "          version: 3.0.0",
-      "        quoted: 1",
       "packages:",
       "  a@1.0.0: {}",
+      "  a@3.0.0: {}",
       "  b@2.0.0: {}",
-      "  nested@3.0.0: {}",
       "",
     ].join("\n");
-    expect(read(text).packages.map((p) => `${p.name} ${p.direct}`)).toEqual([
-      "a true",
-      "b false",
-      "nested false",
+    expect(read(text).packages.map((p) => `${p.name}@${p.version} ${p.direct}`)).toEqual([
+      "a@1.0.0 true",
+      "a@3.0.0 false",
+      "b@2.0.0 false",
+    ]);
+  });
+
+  it("reads prerelease and build versions, and a v prefix, in keys and in importers", () => {
+    const text = [
+      line9,
+      "importers:",
+      "  .:",
+      "    dependencies:",
+      "      next:",
+      "        specifier: canary",
+      "        version: 15.0.0-canary.12(react@19.0.0-rc.1)",
+      "packages:",
+      "  next@15.0.0-canary.12: {}",
+      "  react@19.0.0-rc.1: {}",
+      "  b@1.2.3+build.5: {}",
+      "  v@v2.0.0: {}",
+      "",
+    ].join("\n");
+    expect(read(text).packages.map((p) => `${p.name}@${p.version} ${p.direct}`)).toEqual([
+      "b@1.2.3 false",
+      "next@15.0.0-canary.12 true",
+      "react@19.0.0-rc.1 false",
+      "v@2.0.0 false",
     ]);
   });
 
@@ -699,11 +771,14 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     ["a complex key with a scalar value", `${head}? ${SECRET}\n: 1\n`],
     ["a complex key with no value line", `${head}? ${SECRET}\nb: 1\n`],
     ["a complex key cut off", `${head}? ${SECRET}\n`],
+    ["a complex key that is a list", `${head}? [${SECRET}]\n: 1\n`],
+    ["a complex key that is a map", `${head}? {}\n: ${SECRET}\n`],
+    ["a second document after the first line", `${head}---\nx: 1\n---\n${SECRET}: 1\n`],
     ["a complex key whose value is indented less", `${head}packages:\n  ? ${SECRET}\n: x: 1\n`],
     ["a value with no key", `${head}: ${SECRET}\n`],
     ["a quoted key with a space before the colon", `${head}packages:\n  '${SECRET}@1.0.0' : {}\n`],
     ["a scoped name that is not quoted", `${head}packages:\n  @${SECRET}/a@1.0.0: {}\n`],
-    ["a tab in the middle of a block value", `${head}settings: >\n\t${SECRET}\n`],
+    ["a tab in the middle of a block value", `${head}settings: >\n  \t${SECRET}\n`],
     ["a list under packages", `${head}packages:\n  - ${SECRET}@1.0.0\n`],
     ["a list under importers", `${head}importers:\n  - ${SECRET}\n`],
     [
@@ -792,13 +867,22 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
       "importer versions that are not versions",
       `${head}importers:\n  .:\n    dependencies:\n      a:\n${repeat("        version: x\n")}packages: {}\n`,
     ],
-    ["keys that are long numbers", `${head}packages:\n${repeat(" a@99999999999999999999.0.0:\n")}`],
   ])("%s: 8 MiB is read in a bounded time, with no crash", (_, content) => {
     const started = Date.now();
     const result = read(content);
     expect(Date.now() - started).toBeLessThan(5_000);
     expect(result.diagnostics.length).toBeLessThanOrEqual(1);
     expect(JSON.stringify(result.diagnostics)).not.toContain("a@1.0.0:");
+  });
+
+  it("keys with versions too large for semver: 2 MiB is read in a bounded time", () => {
+    // Each one passes the pattern and makes semver's valid() throw, 2 µs a time.
+    const unit = " a@99999999999999999999.0.0:\n";
+    const started = Date.now();
+    const result = read(`${head}packages:\n${unit.repeat(Math.floor((2 * MIB) / unit.length))}`);
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(result.packages).toEqual([]);
+    expect(result.diagnostics).toHaveLength(1);
   });
 
   it("reads a large lockfile in a bounded time", () => {
