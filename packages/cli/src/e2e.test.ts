@@ -16,8 +16,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-// The built CLI, run as a child process on fixture repos (T-033's done-when). Needs `dist`, so it
-// builds the workspace first; `dist` is ignored by git.
+// The built CLI, run as a child process on fixture repos (T-033's done-when). Needs `dist`, which
+// vitest.global-setup.ts builds once before any test file starts; `dist` is ignored by git.
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const cli = join(repoRoot, "packages", "cli", "dist", "index.js");
 const fixture = (name: string) => join(repoRoot, "fixtures", "repos", name);
@@ -29,12 +29,8 @@ function neukee(...args: string[]) {
 
 let outDir = "";
 beforeAll(() => {
-  // One constant command, run through a shell only so Windows finds `pnpm.cmd`.
-  const build = spawnSync("pnpm -r build", { cwd: repoRoot, encoding: "utf8", shell: true });
-  if (build.status !== 0)
-    throw new Error(`pnpm -r build failed:\n${build.stdout}\n${build.stderr}`);
   outDir = mkdtempSync(join(tmpdir(), "neukee-e2e-"));
-}, 240_000);
+});
 afterAll(() => rmSync(outDir, { recursive: true, force: true }));
 
 describe("the built CLI", () => {
@@ -164,8 +160,7 @@ describe("the built CLI", () => {
 
 // What `pnpm pack` produces and what an install of it can do (T-033b). The three tarballs are
 // unpacked into a temp `node_modules`; their npm dependencies are linked from this repository's own
-// install, so the test needs no network. It also runs inside this file so the one `pnpm -r build`
-// above is shared: two files building at once would race on `dist`.
+// install, so the test needs no network.
 function dependencyNames(manifest: unknown): string[] {
   if (typeof manifest !== "object" || manifest === null || !("dependencies" in manifest)) return [];
   const { dependencies } = manifest;
