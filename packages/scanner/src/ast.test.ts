@@ -144,6 +144,14 @@ describe("checkSyntax", () => {
     });
     expect(checkSyntax("a.tsx", "const a = <div />;").ok).toBe(true);
     expect(checkSyntax("a.cjs", "import a from 'a';").ok).toBe(false);
+    // These need the language table: the parser's own guess rejects JSX in .js and reads A.TS as
+    // JavaScript.
+    expect(checkSyntax("a.js", "const a = <div />;").ok).toBe(true);
+    expect(checkSyntax("A.TS", "const a: number = 1;").ok).toBe(true);
+  });
+
+  it("leaves a name it doesn't know to the parser's own guess, which reads it as JavaScript", () => {
+    expect(checkSyntax("stdin", "const a: number = 1;").ok).toBe(false);
   });
 });
 

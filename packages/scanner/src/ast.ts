@@ -60,8 +60,8 @@ const MAX_NESTING = 500;
 // - declaration files are "dts", where `export const a: number;` is valid and in a .ts file isn't;
 // - .mjs and .mts are modules and .cjs and .cts are CommonJS, as Node loads them whatever they
 //   contain. Without `sourceType` the parser decides from the content, and a file with no import
-//   or export becomes a script, which accepts code that no module does (`with`, `<!--`);
-// - .js and .ts are left to the parser, since they hold either, depending on the project.
+//   or export becomes a script, which accepts code that no module does (`<!--`, `var await`);
+// - .js, .jsx, .ts and .tsx are left to the parser, since they hold either, depending on the project.
 // The `.d.*` rows come first so that they win over `.ts`, `.mts` and `.cts`.
 const JSX: ParserOptions = { lang: "jsx" };
 const MODULE: ParserOptions = { sourceType: "module" };
