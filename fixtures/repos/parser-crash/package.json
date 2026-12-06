@@ -1,0 +1,5 @@
+{
+  "name": "parser-crash-fixture",
+  "private": true,
+  "engines": { "node": ">=18" }
+}

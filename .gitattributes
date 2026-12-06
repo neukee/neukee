@@ -11,3 +11,6 @@
 
 # Fixtures that test Windows line endings keep CRLF exactly as committed.
 fixtures/**/crlf/** -text
+
+# Parser crash payloads are not this project's code: keep them out of the language statistics and collapse their diffs.
+fixtures/repos/parser-crash/** linguist-vendored
