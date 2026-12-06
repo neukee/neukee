@@ -1,5 +1,6 @@
 import type { CatalogEntry, Finding, Location, ReportTarget, Severity } from "@neukee/core";
 import { gtr, intersects, validRange } from "semver";
+import { NATIVE_RULE_IDS } from "./native-findings.js";
 import { endOfLife, ltsMajor, majorLines, releaseLine } from "./node-releases.js";
 import type { NodeVersionDeclaration } from "./runtime-sources.js";
 
@@ -90,11 +91,13 @@ const RUNTIME_RULE_IDS = [
 type RuntimeRuleId = (typeof RUNTIME_RULE_IDS)[number];
 
 /**
- * The runtime rules a catalog lacks. `runtimeFindings` skips a rule it can't find, so a catalog
- * without one would look like a clean repository; callers check this first.
+ * The rules the detectors need that a catalog lacks. A detector skips a rule it can't find, so a
+ * catalog without one would look like a clean repository; callers check this first.
  */
 export function missingRuleIds(entries: readonly CatalogEntry[]): string[] {
-  return RUNTIME_RULE_IDS.filter((id) => !entries.some((entry) => entry.id === id));
+  return [...RUNTIME_RULE_IDS, ...NATIVE_RULE_IDS].filter(
+    (id) => !entries.some((entry) => entry.id === id),
+  );
 }
 
 // A target major of up to nine digits without a leading zero, alone or before a `.`: "26",

@@ -1,6 +1,10 @@
 import { statSync } from "node:fs";
 import type { CatalogEntry, Diagnostic, ReportTarget, ScanReport } from "@neukee/core";
 import { discoverFiles } from "./discover.js";
+import type { LockfileRead } from "./lockfile.js";
+import { readNpmLockfile } from "./lockfile-npm.js";
+import { readPnpmLockfile } from "./lockfile-pnpm.js";
+import { nativeFindings } from "./native-findings.js";
 import { sortAndDedupe, sortDiagnostics } from "./report.js";
 import { declaredValue, runtimeFindings } from "./runtime-findings.js";
 import { type NodeVersionDeclaration, readRuntimeSources } from "./runtime-sources.js";
@@ -30,6 +34,7 @@ export function scan(
   const diagnostics: Diagnostic[] = [];
   const declarations: NodeVersionDeclaration[] = [];
   const packageDirs: string[] = [];
+  const lockfiles: { path: string; read: LockfileRead }[] = [];
   let filesScanned = 0;
   let filesSkipped = 0;
   for (const event of discoverFiles(root)) {
@@ -41,6 +46,11 @@ export function scan(
         diagnostics.push(...read.diagnostics);
         const dir = packageDirOf(event.file.path);
         if (dir !== undefined) packageDirs.push(dir);
+        const lockfile = readLockfile(event.file);
+        if (lockfile !== undefined) {
+          lockfiles.push({ path: event.file.path, read: lockfile });
+          diagnostics.push(...lockfile.diagnostics);
+        }
         break;
       }
       case "skipped":
@@ -53,6 +63,8 @@ export function scan(
         assertNever(event);
     }
   }
+  const native = nativeFindings({ lockfiles, targets, entries: options.entries });
+  diagnostics.push(...native.diagnostics);
   return {
     schemaVersion: 1,
     tool,
@@ -60,15 +72,16 @@ export function scan(
     root: ".",
     targets,
     detected: { node: detectedNode(declarations), frameworks: {} },
-    findings: sortAndDedupe(
-      runtimeFindings({
+    findings: sortAndDedupe([
+      ...runtimeFindings({
         declarations,
         packageDirs,
         targets,
         entries: options.entries,
         scannedAt,
       }),
-    ),
+      ...native.findings,
+    ]),
     diagnostics: sortDiagnostics(diagnostics),
     stats: { filesScanned, filesSkipped },
   };
@@ -88,6 +101,19 @@ function detectedNode(declarations: readonly NodeVersionDeclaration[]): string[]
 function packageDirOf(path: string): string | undefined {
   if (path === "package.json") return "";
   return path.endsWith("/package.json") ? path.slice(0, -"/package.json".length) : undefined;
+}
+
+/** The lockfile readers, picked by the file's own name. Two folders can each have a lockfile. */
+function readLockfile(file: { path: string; content: string }): LockfileRead | undefined {
+  switch (file.path.split("/").at(-1)) {
+    case "package-lock.json":
+    case "npm-shrinkwrap.json":
+      return readNpmLockfile(file);
+    case "pnpm-lock.yaml":
+      return readPnpmLockfile(file);
+    default:
+      return undefined;
+  }
 }
 
 function assertNever(event: never): never {

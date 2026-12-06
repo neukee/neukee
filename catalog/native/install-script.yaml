@@ -1,0 +1,24 @@
+# Source: Node.js, "C++ addons", https://nodejs.org/api/addons.html (read 2026-12-07).
+# "The V8 API can, and has, changed dramatically from one V8 release to the next (and one major
+# Node.js release to the next). With each change, addons may need to be updated and recompiled in
+# order to continue functioning."
+# On how an addon is built at install time, the same page: "When using `npm install` to install a
+# Node.js addon, npm uses its own bundled version of `node-gyp` to perform this same set of actions,
+# generating a compiled version of the addon for the user's platform on demand."
+# The lockfile flag only shows that a package has an install script, so the text says "usually".
+id: native/install-script
+title: Dependency runs an install script, which is usually a native addon build
+applies:
+  tool: node
+severity: warning
+detector: native/lockfile
+message: >-
+  An install script is usually a native addon being compiled for the Node.js version that installs
+  it, but it can also be something else. The V8 API can change from one major Node.js release to the
+  next, and with each change addons may need to be updated and recompiled in order to continue
+  functioning.
+fix: Before moving to the new Node.js major, check that this package supports it (its release notes or issues), update it if it doesn't, and run the install and your tests on the new version.
+sourceUrl: https://nodejs.org/api/addons.html
+fixtures:
+  positive: fixtures/rules/native-install-script/positive
+  negative: fixtures/rules/native-install-script/negative
