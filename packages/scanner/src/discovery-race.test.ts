@@ -240,6 +240,30 @@ describe("discovery path races", () => {
     expect(events.some((event) => event.type === "skipped")).toBe(true);
   });
 
+  // The size of a file outside the root must not decide anything: no "larger than" warning, which
+  // would be false and would answer a question about a file the scan may not touch.
+  it.each([
+    ["package.json", 1024 * 1024 + 1],
+    ["package-lock.json", 16 * 1024 * 1024 + 1],
+  ])(
+    "does not warn that %s is too large when its parent is swapped for an external link",
+    async (name, size) => {
+      await setupRace();
+      await writeFile(join(race.nested, name), "{}");
+      await writeFile(join(race.outside, name), Buffer.alloc(size, 0x61));
+      race.target = join(race.nested, name);
+      race.mode = "open-persist";
+
+      const events = Array.from(discoverFiles(race.root));
+      expect(race.didSwap).toBe(true);
+      const messages = events.flatMap((event) =>
+        event.type === "diagnostic" ? [event.diagnostic.message] : [],
+      );
+      expect(messages.filter((message) => message.includes("MiB"))).toEqual([]);
+      expect(events.some((event) => event.type === "skipped")).toBe(true);
+    },
+  );
+
   // Creating a file symlink on Windows needs extra privileges, and there O_NOFOLLOW doesn't exist;
   // the lstat pre-check covers it instead.
   it.skipIf(process.platform === "win32")(
@@ -275,6 +299,28 @@ describe("discovery path races", () => {
       expect(events.filter((event) => event.type === "skipped")).toHaveLength(1);
     },
   );
+
+  // Only a file that is too large gets a "larger than" warning, not any file skipped for another reason.
+  for (const name of ["package-lock.json", "package.json"]) {
+    it.skipIf(process.platform === "win32")(
+      `does not call a ${name} swapped for a FIFO too large`,
+      async () => {
+        await setupRace();
+        race.target = join(race.nested, name);
+        await writeFile(race.target, "{}");
+        race.mode = "fifo";
+
+        const events = Array.from(discoverFiles(race.root));
+        expect(race.didSwap).toBe(true);
+        expect(pathsOf(events)).not.toContain(`nested/${name}`);
+        expect(events.filter((event) => event.type === "skipped")).toHaveLength(1);
+        const messages = events.flatMap((event) =>
+          event.type === "diagnostic" ? [event.diagnostic.message] : [],
+        );
+        expect(messages.filter((message) => message.includes("MiB"))).toEqual([]);
+      },
+    );
+  }
 
   it("returns files in name order whatever order the file system lists them", async () => {
     await setupRace();

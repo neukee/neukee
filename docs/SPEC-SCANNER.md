@@ -64,6 +64,8 @@ Every place that pins the Node.js version the app runs on, plus `engines.node`, 
 | `yarn.lock` v1            | Post-launch (T-017). At launch: a diagnostic, and versions from `package.json` ranges |
 | `yarn.lock` Berry (v2+)   | Post-launch (T-018). At launch: same diagnostic and fallback as v1                    |
 
+**Size limits:** discovery reads any file up to 1 MiB, and the three lockfile names `package-lock.json`, `npm-shrinkwrap.json` and `pnpm-lock.yaml` up to 16 MiB, whatever their folder. A lockfile over 16 MiB is skipped, counted in `stats.filesSkipped`, and reported as a warning, because skipping it hides every dependency from the scan (T-015b, ADR-015). A `package.json` over 1 MiB is skipped, counted and reported as a warning too, because skipping it hides the Node.js version it declares (`engines.node`, `volta.node`) and its dependency ranges; any other oversized file is only counted (an oversized `.gitignore` has its own warning). The size is checked only after the file is confirmed to be inside the scan root, so the size of a file outside it never decides anything.
+
 **Produces:** resolved versions of every package (direct and transitive) and which are direct dependencies. **Feeds:** framework versions (`next`, `react`, `react-dom`, `prisma`, `@prisma/client`, `express`) and the native-addon detector. A missing lockfile is a diagnostic, not a failure; fall back to `package.json` ranges and say so in the report.
 
 ### 2.3 Native addons — `native/*`
