@@ -229,7 +229,7 @@ Guardrails (Sreeram, 2026-11-23):
 - Human review: no
 - Build: foundational (Opus), hostile-input sizes (Sreeram, from session 2's T-015 notes, 2026-11-29). Discovery caps every file at 1 MiB (ARCHITECTURE §4), but real lockfiles are larger and T-015's parser accepts up to 16 MiB. Let the known lockfile names (`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`) through up to 16 MiB, matching the parser's cap; every other file keeps 1 MiB. The name is matched on the file's own name, never on its path or content.
 - Also (Sreeram, 2026-12-05): a `package.json` over the 1 MiB cap is skipped with a warning diagnostic instead of silently, because it hides `engines.node` and the dependency ranges. Other oversized files stay silent.
-- Done when: a 2 MiB `package-lock.json` is read in full and a 2 MiB file of any other name is skipped (with a warning only for a `package.json`); a lockfile over 16 MiB is skipped with a diagnostic; a folder called `package-lock.json` or a symlink with that name behaves as before; ARCHITECTURE §4 and the limits in SPEC-SCANNER say so; an ADR line records the second cap.
+- Done when: a 2 MiB `package-lock.json` is read in full and a 2 MiB file whose name is not one of those three lockfile names is skipped (with a warning only for a `package.json`); a lockfile over 16 MiB is skipped with a diagnostic; a folder called `package-lock.json` or a symlink with that name behaves as before; ARCHITECTURE §4 and the limits in SPEC-SCANNER say so; an ADR line records the second cap.
 
 ### T-015c · Guard test: no bidi or zero-width characters in any source file
 

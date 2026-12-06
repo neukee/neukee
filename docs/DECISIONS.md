@@ -6,14 +6,14 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ## ADR-026 · Keep Dec 15; the Dec 10 decision point (2026-12-05)
 
-- **Context:** on 2026-12-05, 18 of 36 launch tasks were done with 10 days to launch, at about 1.2 tasks a day against the 1.7 needed. Sreeram was offered two options: run both sessions in parallel and defer T-011 and T-012 if still behind on Dec 8, or move launch to Dec 22. Source files are hostile input, and the AST rules (T-022, T-023) can't ship until the parse can be stopped when it runs away.
+- **Context:** on 2026-12-05, 18 of 35 launch tasks were done with 10 days to launch, at about 1.2 tasks a day against the 1.7 needed. Sreeram was offered two options: run both sessions in parallel and defer T-011 and T-012 if still behind on Dec 8, or move launch to Dec 22. Source files are hostile input, and the AST rules (T-022, T-023) can't ship until the parse can be stopped when it runs away.
 - **Decision (Sreeram, 2026-12-05):**
   - **Launch stays Tuesday, Dec 15.** Both sessions work in parallel: session 2 builds T-021, then T-021b (parse in a killable process), then T-022 and T-023; session 1 builds T-015b, T-016, T-020, T-019 and T-032.
   - **Decision point, Dec 10:** if T-021b is not merged, launch on Dec 15 without T-022 and T-023. They ship as v0.2 about a week later. Nothing in the README or the launch post claims them until they exist.
   - **T-011 and T-012 stay in launch scope.** The Dec 8 deferral idea is dropped.
   - **T-005e** (the Windows race flake) is post-launch, unless it turns out to be a skip or crash bug.
   - **An oversized `package.json` gets a warning diagnostic** instead of being skipped silently (it hides `engines.node`). It goes inside T-015b.
-- **Consequences:** `docs/PROGRESS.md` carries the Dec 10 row in the dated checkpoints. T-021b is a new launch task, so the launch total is 36 (T-005e moved to Phase 5; the earlier figure of 35 missed one task; 18 done is 50%). If the decision point is triggered, T-022 and T-023 move to Phase 5 the same day and this ADR is amended.
+- **Consequences:** `docs/PROGRESS.md` carries the Dec 10 row in the dated checkpoints. T-021b is a new launch task, so the launch total stays 35 (T-005e moved to Phase 5; T-052, the security review, sits under Phase 4 but is post-launch by ADR-013, so it is not counted; 18 done is 51%, 17 remain). If the decision point is triggered, T-022 and T-023 move to Phase 5 the same day and this ADR is amended.
 
 ## ADR-025 · package-lock.json reader: design choices (T-015, 2026-12-05)
 
