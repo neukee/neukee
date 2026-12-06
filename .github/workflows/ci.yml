@@ -16,7 +16,7 @@ jobs:
   verify:
     name: verify (${{ matrix.os }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15 # a run takes about 2 minutes; a hung job stops here instead of at GitHub's 6-hour default
+    timeout-minutes: 15 # a run takes under 2 minutes; a hung job stops here instead of at GitHub's 6-hour default
     strategy:
       fail-fast: false
       matrix:
