@@ -10,9 +10,10 @@ import { sourceChecker } from "./source-process.js";
  * Whether source files are checked for syntax errors, in a child process (T-021b, ADR-028). Until
  * T-022 adds the Next.js rules this is all the AST path produces: set it to false to leave source
  * files alone (for a launch without T-022 and T-023, ADR-026), and back to true with those rules.
- * Three tests in scan.test.ts ("scan: source files", the third one the `sources` golden) expect the
- * diagnostics and fail when it is false: change them to expect none, with the reason, and change
- * them back with the rules.
+ * Four tests expect the diagnostics and fail when it is false: three in scan.test.ts ("scan: source
+ * files", the third one with the golden fixtures/expected/sources.json) and the one in
+ * parser-crash-fixture.test.ts. Change them to expect none, with the reason, and change them back
+ * with the rules.
  */
 const CHECK_SOURCE_FILES = true;
 

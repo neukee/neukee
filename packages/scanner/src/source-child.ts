@@ -36,9 +36,10 @@ const memoryMb = Number(process.argv[3]);
 const watchdog = new Worker(new URL("./source-watchdog.js", import.meta.url), {
   workerData: { state, limitMs, memoryMb },
 });
-// Parsing starts only when the watchdog says it is running. If its thread can't start, or ends
-// without saying so, this never settles and the process exits (code 13) without having answered
-// anything: no file is ever parsed without a limit.
+// Parsing starts only when the watchdog says it is running. If its thread can't start, `once`
+// rejects and the process ends with an error; if the thread ends without saying so, the await
+// never settles and the process exits with code 13. Either way nothing has been answered, so no
+// file is ever parsed without a limit.
 await once(watchdog, "message");
 
 batch.forEach((file, i) => {

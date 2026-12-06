@@ -134,7 +134,7 @@ function limitDiagnostic(
 interface ChildRun {
   /** The diagnostics of the files that were answered for, in order. */
   diagnostics: Diagnostic[];
-  /** How many files were answered for; the file at this number, if any, is the one that ended it. */
+  /** How many files were answered for; the file at that number, if any, ended the child. */
   done: number;
   /** Why the child was stopped, when it was stopped on purpose and didn't crash. */
   stopped: "time" | "memory" | undefined;
@@ -167,8 +167,8 @@ function runChild(files: readonly SourceFile[], limits: Limits, entry: string): 
 /**
  * Takes from the child's output what it must contain and nothing else: for the next file, in
  * order, its diagnostics (checked, with the file's name put in by this side) or the watchdog's
- * word that it ran out of time or memory. Any other line is ignored, and the last piece of output is thrown
- * away because the child may have been killed in the middle of it.
+ * word that it ran out of time or memory. Any other line is ignored, and the last piece of output
+ * is thrown away because the child may have been killed in the middle of it.
  */
 function readAnswers(output: string, files: readonly SourceFile[]): ChildRun {
   const diagnostics: Diagnostic[] = [];
