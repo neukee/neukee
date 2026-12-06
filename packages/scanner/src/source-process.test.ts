@@ -1,4 +1,12 @@
-import { copyFileSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -216,19 +224,28 @@ afterEach(() => {
   }
 });
 
+/**
+ * The built child and parser, copied away from the scanner's folder with node_modules linked, so a
+ * test can change what is in it. `patch` changes the watchdog's built code, and must change it.
+ */
+function copyOfChild(patch?: (watchdog: string) => string): string {
+  const copy = mkdtempSync(join(tmpdir(), "neukee-child-"));
+  copies.push(copy);
+  for (const name of ["source-child.js", "ast.js"]) {
+    copyFileSync(join(scannerDir, "dist", name), join(copy, name));
+  }
+  const watchdog = readFileSync(join(scannerDir, "dist", "source-watchdog.js"), "utf8");
+  const patched = patch === undefined ? watchdog : patch(watchdog);
+  if (patch !== undefined && patched === watchdog) throw new Error("The patch changed nothing.");
+  writeFileSync(join(copy, "source-watchdog.js"), patched);
+  symlinkSync(join(scannerDir, "node_modules"), join(copy, "node_modules"), "junction");
+  return join(copy, "source-child.js");
+}
+
 describe("sourceChecker, with a child that has lost its watchdog", { timeout: 60_000 }, () => {
   it("parses nothing, so a file can't run without a limit", () => {
-    // The built child and parser, copied away from the scanner's folder, with node_modules linked.
-    const copy = mkdtempSync(join(tmpdir(), "neukee-child-"));
-    copies.push(copy);
-    for (const name of ["source-child.js", "ast.js", "source-watchdog.js"]) {
-      copyFileSync(join(scannerDir, "dist", name), join(copy, name));
-    }
-    symlinkSync(join(scannerDir, "node_modules"), join(copy, "node_modules"), "junction");
-    const options = {
-      entry: join(copy, "source-child.js"),
-      limits: { fileMs: 2000, memoryMb: 1024 },
-    };
+    const entry = copyOfChild();
+    const options = { entry, limits: { fileMs: 2000, memoryMb: 1024 } };
     const files = [broken("a.ts"), good("b.ts")];
 
     // The control: with its watchdog the copy parses, so the copy itself is sound.
@@ -236,8 +253,50 @@ describe("sourceChecker, with a child that has lost its watchdog", { timeout: 60
 
     // Without the watchdog's file its thread can't start: the child ends before it says it is
     // ready, parses nothing, and no file is blamed for it.
-    rmSync(join(copy, "source-watchdog.js"));
+    rmSync(join(dirname(entry), "source-watchdog.js"));
     expect(check(files, options)).toEqual([NOT_STARTED]);
+  });
+});
+
+describe("the child's watchdog, when it can't do its job", { timeout: 60_000 }, () => {
+  const files = [{ path: "slow.mjs", content: SLOW }, good("b.ts")];
+  const limits = { fileMs: 2000, memoryMb: 1024 };
+
+  it.each([
+    ["NaN", "1024"],
+    ["0", "1024"],
+    ["2000", "-1"],
+    ["2000", "abc"],
+  ])("refuses to start with limits of %s ms and %s MB, rather than watch nothing", (ms, mb) => {
+    const result = spawnSync(
+      process.execPath,
+      [join(scannerDir, "dist", "source-child.js"), ms, mb],
+      {
+        input: JSON.stringify([good("a.ts")]),
+        encoding: "utf8",
+        cwd: join(scannerDir, "dist"),
+        timeout: 30_000,
+      },
+    );
+    expect(result.stdout).toBe("");
+    expect(result.status).not.toBe(0);
+  });
+
+  it("ends the child when it fails after it said it was ready, instead of leaving the parser unwatched", () => {
+    // Its memory check throws, as it would if the resident size couldn't be read. The slow file
+    // takes about a second, within its limit, so only the failure can end the child.
+    const entry = copyOfChild((code) =>
+      code.replace("process.memoryUsage.rss()", '(() => { throw new Error("no rss"); })()'),
+    );
+    expect(check(files, { entry, limits })).toEqual([crashed("slow.mjs")]);
+  });
+
+  it("ends the child when it can't say a file ran out of time, instead of leaving the file running", () => {
+    // Its message can't be written (a closed descriptor); the file is over a limit of 0.3 s.
+    const entry = copyOfChild((code) => code.replace("writeSync(1,", "writeSync(99,"));
+    expect(check(files, { entry, limits: { fileMs: 300, memoryMb: 1024 } })).toEqual([
+      crashed("slow.mjs"),
+    ]);
   });
 });
 

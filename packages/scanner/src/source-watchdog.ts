@@ -26,6 +26,11 @@ interface WatchdogData {
   memoryMb: number;
 }
 
+// A limit that is NaN, zero or negative would switch a check off or fire at once.
+function isLimit(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
 function isWatchdogData(value: unknown): value is WatchdogData {
   return (
     typeof value === "object" &&
@@ -33,9 +38,9 @@ function isWatchdogData(value: unknown): value is WatchdogData {
     "state" in value &&
     value.state instanceof Int32Array &&
     "limitMs" in value &&
-    typeof value.limitMs === "number" &&
+    isLimit(value.limitMs) &&
     "memoryMb" in value &&
-    typeof value.memoryMb === "number"
+    isLimit(value.memoryMb)
   );
 }
 
@@ -49,15 +54,21 @@ const memoryLimit = memoryMb * 1024 * 1024;
 let seen = 0;
 let since = performance.now();
 setInterval(() => {
-  const current = Atomics.load(state, 0);
-  const now = performance.now();
-  if (current !== seen) {
-    seen = current;
-    since = now;
-  } else if (current > 0 && now - since > limitMs) {
-    stop(current, "time");
-  } else if (current > 0 && process.memoryUsage.rss() > memoryLimit) {
-    stop(current, "memory");
+  try {
+    const current = Atomics.load(state, 0);
+    const now = performance.now();
+    if (current !== seen) {
+      seen = current;
+      since = now;
+    } else if (current > 0 && now - since > limitMs) {
+      stop(current, "time");
+    } else if (current > 0 && process.memoryUsage.rss() > memoryLimit) {
+      stop(current, "memory");
+    }
+  } catch {
+    // A watchdog that can't check, or can't say why it stopped a file, must not leave the parser
+    // running unwatched: the whole child ends, and the parent blames the file it was on.
+    process.kill(process.pid, "SIGKILL");
   }
 }, 20);
 // Said last: the child starts parsing only when it knows the limits are being watched.
