@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Diagnostic } from "@neukee/core";
@@ -10,9 +10,12 @@ import { isSourceFile, type SourceFile } from "./ast.js";
  * caught in this process. So the files go to source-child.ts in batches, and what comes back is
  * only diagnostics, never source text.
  *
- * `spawnSync` keeps `scan()` synchronous. A child works through its batch in order and answers
- * after each file, so when one ends, the file after the last answer is the one that did it: it
- * gets one diagnostic, a new child takes the files after it, and the scan goes on.
+ * `spawnSync` keeps `scan()` synchronous. A child says it is ready once its watchdog runs, then
+ * works through its batch in order and answers after each file, so when one ends, the file after
+ * the last answer is the one that did it: it gets one diagnostic, a new child takes the files after
+ * it, and the scan goes on. A child that never says it is ready (node refused to run it, a file of
+ * ours is missing) is a problem of the environment, not of any file: one diagnostic, and no more
+ * source files are checked.
  */
 
 export interface Limits {
@@ -82,6 +85,11 @@ export function sourceChecker(options: { limits?: Limits; entry?: string } = {})
         return;
       }
       const run = runChild(rest, limits, entry);
+      if (!run.started) {
+        stopped = true;
+        diagnostics.push(notStarted());
+        return;
+      }
       diagnostics.push(...run.diagnostics);
       const culprit = rest[run.done];
       if (culprit === undefined) return;
@@ -102,6 +110,14 @@ export function sourceChecker(options: { limits?: Limits; entry?: string } = {})
       if (!stopped) flush();
       return diagnostics;
     },
+  };
+}
+
+function notStarted(): Diagnostic {
+  return {
+    level: "error",
+    message:
+      "Source files were not checked, because the parser process could not be started. If node runs with --permission, it needs --allow-child-process and --allow-worker.",
   };
 }
 
@@ -132,6 +148,8 @@ function limitDiagnostic(
 }
 
 interface ChildRun {
+  /** Whether the child said it was ready. When it didn't, nothing else here means anything. */
+  started: boolean;
   /** The diagnostics of the files that were answered for, in order. */
   diagnostics: Diagnostic[];
   /** How many files were answered for; the file at that number, if any, ended the child. */
@@ -140,11 +158,12 @@ interface ChildRun {
   stopped: "time" | "memory" | undefined;
 }
 
+const NOT_STARTED: ChildRun = { started: false, diagnostics: [], done: 0, stopped: undefined };
+
 function runChild(files: readonly SourceFile[], limits: Limits, entry: string): ChildRun {
-  const result = spawnSync(
-    process.execPath,
-    [entry, String(limits.fileMs), String(limits.memoryMb)],
-    {
+  let result: SpawnSyncReturns<string>;
+  try {
+    result = spawnSync(process.execPath, [entry, String(limits.fileMs), String(limits.memoryMb)], {
       input: JSON.stringify(files.map(({ path, content }) => ({ path, content }))),
       encoding: "utf8",
       maxBuffer: MAX_OUTPUT_BYTES,
@@ -156,8 +175,11 @@ function runChild(files: readonly SourceFile[], limits: Limits, entry: string): 
       // Not the scanned repository, which is where the scanner is usually run from.
       cwd: dirname(entry),
       windowsHide: true,
-    },
-  );
+    });
+  } catch {
+    // node refuses to run it at all: its permission model, or a path it can't take as an argument.
+    return NOT_STARTED;
+  }
   const run = readAnswers(result.stdout ?? "", files);
   const backstop =
     result.error !== undefined && "code" in result.error && result.error.code === "ETIMEDOUT";
@@ -176,6 +198,8 @@ function readAnswers(output: string, files: readonly SourceFile[]): ChildRun {
   let stopped: ChildRun["stopped"];
   const lines = output.split("\n");
   lines.pop();
+  const ready = parseJson(lines.shift() ?? "");
+  if (!isRecord(ready) || ready.ready !== true) return NOT_STARTED;
   for (const line of lines) {
     const answer = parseJson(line);
     const file = files[done];
@@ -190,7 +214,7 @@ function readAnswers(output: string, files: readonly SourceFile[]): ChildRun {
     diagnostics.push(...checked);
     done++;
   }
-  return { diagnostics, done, stopped };
+  return { started: true, diagnostics, done, stopped };
 }
 
 /** Messages are ours, short and plain ASCII; the file's name is what this side sent. */

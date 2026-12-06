@@ -31,6 +31,13 @@ const SLOW = "<!--\n".repeat(100_000);
 const CRASHED =
   "The parser process ended unexpectedly on this file (usually too much nesting or memory), so it was skipped and findings in it are missing.";
 
+// A child that can't start says nothing about the files, so no file is blamed (T-021b review).
+const NOT_STARTED: Diagnostic = {
+  level: "error",
+  message:
+    "Source files were not checked, because the parser process could not be started. If node runs with --permission, it needs --allow-child-process and --allow-worker.",
+};
+
 function check(
   files: SourceFile[],
   options: { limits?: Limits; entry?: string } = {},
@@ -62,9 +69,11 @@ describe("sourceChecker, with the real child", { timeout: 60_000 }, () => {
       { path: "src/d.js", content: "<div />;" },
       { path: "src/e.mjs", content: "<!-- no\nconst x = 1;" },
       { path: "package.json", content: "{" },
+      // Over the nesting guard: its message has to get through the parent's filter as it is.
+      { path: "src/deep.js", content: "(".repeat(600) },
     ];
     expect(check(files)).toEqual(files.flatMap((file) => parseSource(file).diagnostics));
-    expect(check(files)).toHaveLength(3);
+    expect(check(files)).toHaveLength(4);
   });
 
   it("starts no child when there is no source file", () => {
@@ -76,6 +85,19 @@ describe("sourceChecker, with the real child", { timeout: 60_000 }, () => {
       { path: "a.txt", content: "(" },
     ];
     expect(check(others, { entry })).toEqual([]);
+  });
+
+  it("starts node by its own path, not by looking `node` up", () => {
+    // With nothing on PATH a lookup finds no `node`; a PATH with a planted one would run that.
+    const empty = mkdtempSync(join(tmpdir(), "neukee-path-"));
+    const before = process.env.PATH ?? "";
+    process.env.PATH = empty;
+    try {
+      expect(check([broken("src/a.ts")])).toEqual([syntaxError("src/a.ts")]);
+    } finally {
+      process.env.PATH = before;
+      rmSync(empty, { recursive: true, force: true });
+    }
   });
 
   it("survives a file that overflows the parser's stack, and checks the files around it", () => {
@@ -212,9 +234,10 @@ describe("sourceChecker, with a child that has lost its watchdog", { timeout: 60
     // The control: with its watchdog the copy parses, so the copy itself is sound.
     expect(check(files, options)).toEqual([syntaxError("a.ts")]);
 
-    // Without the watchdog's file its thread can't start, and the child ends before any answer.
+    // Without the watchdog's file its thread can't start: the child ends before it says it is
+    // ready, parses nothing, and no file is blamed for it.
     rmSync(join(copy, "source-watchdog.js"));
-    expect(check(files, options)).toEqual([crashed("a.ts"), crashed("b.ts")]);
+    expect(check(files, options)).toEqual([NOT_STARTED]);
   });
 });
 
@@ -309,9 +332,14 @@ describe("sourceChecker, with a child that misbehaves", { timeout: 60_000 }, () 
     expect(diagnostics).toEqual([crashed("src/a.ts")]);
   });
 
-  it("calls every file lost when there is no child to run, and stops after 25", () => {
+  it("runs the child from its own folder, not from where the scan was started", () => {
+    const diagnostics = check([good("src/a.ts")], { entry: stub("cwd.mjs"), limits });
+    expect(diagnostics.map((d) => d.message)).toEqual(["cwd is own folder: true"]);
+  });
+
+  it("calls each file that ends the child lost, and stops after 25", () => {
     const files = Array.from({ length: 40 }, (_, i) => good(`src/${i}.ts`));
-    const diagnostics = check(files, { entry: stub("does-not-exist.mjs"), limits });
+    const diagnostics = check(files, { entry: stub("crash-after-ready.mjs"), limits });
     expect(diagnostics).toEqual([
       ...files.slice(0, 25).map((file) => crashed(file.path)),
       {
@@ -320,5 +348,22 @@ describe("sourceChecker, with a child that misbehaves", { timeout: 60_000 }, () 
           "Stopped checking source files after 25 files ended the parser process, so the files after them were not checked.",
       },
     ]);
+  });
+});
+
+describe("sourceChecker, when the child can't be started", { timeout: 60_000 }, () => {
+  // More than one batch, so that it is also seen to stop after saying so once.
+  const files = Array.from({ length: 2100 }, (_, i) => good(`src/${i}.ts`));
+
+  it("says so once, and does not throw, when node can't be run with that file", () => {
+    expect(check(files, { entry: "bad\0entry.js" })).toEqual([NOT_STARTED]);
+  });
+
+  it("says so once, and blames no file, when the child's file is missing", () => {
+    expect(check(files, { entry: stub("does-not-exist.mjs") })).toEqual([NOT_STARTED]);
+  });
+
+  it("says so once when the child never says it is ready, whatever it answers", () => {
+    expect(check(files, { entry: stub("no-ready.mjs") })).toEqual([NOT_STARTED]);
   });
 });

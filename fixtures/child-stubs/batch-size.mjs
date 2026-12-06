@@ -1,4 +1,5 @@
 // Answers the first file of a batch with the size of the batch, and the rest with nothing.
+process.stdout.write('{"ready":true}\n');
 let text = "";
 for await (const chunk of process.stdin) text += chunk;
 const files = JSON.parse(text);

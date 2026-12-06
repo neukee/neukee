@@ -1,4 +1,5 @@
 // Answers every file, then sends one more answer, for a file that isn't in the batch.
+process.stdout.write('{"ready":true}\n');
 let text = "";
 for await (const chunk of process.stdin) text += chunk;
 const files = JSON.parse(text);

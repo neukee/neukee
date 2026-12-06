@@ -41,6 +41,8 @@ const watchdog = new Worker(new URL("./source-watchdog.js", import.meta.url), {
 // never settles and the process exits with code 13. Either way nothing has been answered, so no
 // file is ever parsed without a limit.
 await once(watchdog, "message");
+// Tells the parent the files are being watched; without this line it blames no file for a failure.
+writeSync(1, '{"ready":true}\n');
 
 batch.forEach((file, i) => {
   Atomics.store(state, 0, i + 1);
