@@ -279,7 +279,7 @@ Guardrails (Sreeram, 2026-11-23):
 - Depends on: T-021
 - Notes: the design points from T-021's build are in ADR-027; the crash payloads to test against are in `fixtures/repos/parser-crash/` (PR #35).
 - Human review: no
-- Build: foundational (Opus), hostile input. Sreeram named the task "killable-process parsing"; the scope here is Claude's reading and session 2's T-021 notes decide the details. A parse that runs away on a hostile source file must be stoppable: run the parse in a child process (or worker) that the scanner kills after a time limit, and turn a killed or crashed parse into a Diagnostic that names the file and never echoes content. The scan goes on. Measure the cost of the process and batch files if it matters; record the choice in an ADR.
+- Build: foundational (Opus), hostile input. Sreeram named the task "killable-process parsing"; the scope here is Claude's reading and session 2's T-021 notes decide the details. A parse that runs away on a hostile source file must be stoppable: run the parse in a child process that the scanner kills after a time limit (a worker thread dies with the process on a stack overflow, ADR-027), and turn a killed or crashed parse into a Diagnostic that names the file and never echoes content. The scan goes on. Measure the cost of the process and batch files if it matters; record the choice in an ADR.
 - Done when: a file that makes the parser exceed the limit is killed and reported, and the rest of the fixture scans; ordinary files parse with the same results as in T-021. This task being merged by Dec 10 is the decision point in ADR-026.
 
 ### T-022 · Next.js 16: synchronous request APIs
