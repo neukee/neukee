@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Diagnostic } from "@neukee/core";
 import { afterEach, describe, expect, it } from "vitest";
-import { type ParsedSource, type Position, parseSource, visitSource } from "./ast.js";
+import { checkSyntax, type ParsedSource, type Position, parseSource, visitSource } from "./ast.js";
 import { discoverFiles } from "./discover.js";
 
 // Characters that would trip the repository's hidden-character guard are built from code points.
@@ -87,6 +87,25 @@ describe("parseSource: which files, and in which language", () => {
     }
   });
 
+  it("reads .mjs and .mts as modules even with no import or export to say so", () => {
+    // Node loads .mjs as a module whatever it contains, so module-only errors count there. With
+    // no import or export, the parser would call the file a script and accept both of these.
+    const notModuleCode = ["<!-- an HTML comment\nconst x = 1;", "var await = 1;"];
+    for (const path of ["a.mjs", "a.mts"]) {
+      for (const content of notModuleCode) {
+        expect(parse(path, content).diagnostics, `${path}: ${content}`).toHaveLength(1);
+      }
+    }
+    // Top-level await and JSX are still fine in a .mjs file with nothing to mark it a module.
+    expect(parse("a.mjs", "const a = <div />;\nawait a;").diagnostics).toEqual([]);
+    // .js and .ts stay ambiguous: the content decides, and plain script code is script code.
+    for (const path of ["a.js", "a.ts"]) {
+      for (const content of notModuleCode) {
+        expect(parse(path, content).diagnostics, `${path}: ${content}`).toEqual([]);
+      }
+    }
+  });
+
   it("skips any other extension without a diagnostic, whatever the content", () => {
     for (const path of [
       "package.json",
@@ -104,6 +123,27 @@ describe("parseSource: which files, and in which language", () => {
     ]) {
       expect(parse(path, "const x: number = ;")).toEqual({ source: undefined, diagnostics: [] });
     }
+  });
+});
+
+describe("checkSyntax", () => {
+  // T-000: it parses any file it is handed, whatever the name, unlike parseSource.
+  it("finds a syntax error whatever the file's name", () => {
+    for (const name of ["stdin", "script", "notes.txt", "a.ts.map", "dir.ts/file"]) {
+      const { ok, diagnostics } = checkSyntax(name, "const = ;");
+      expect(ok, name).toBe(false);
+      expect(diagnostics, name).toHaveLength(1);
+      expect(diagnostics[0]).toMatchObject({ level: "warning", file: name });
+    }
+  });
+
+  it("accepts valid code under any name, and still chooses the language by extension", () => {
+    expect(checkSyntax("stdin", "const x = 1;\nexport { x };")).toEqual({
+      ok: true,
+      diagnostics: [],
+    });
+    expect(checkSyntax("a.tsx", "const a = <div />;").ok).toBe(true);
+    expect(checkSyntax("a.cjs", "import a from 'a';").ok).toBe(false);
   });
 });
 
@@ -353,6 +393,29 @@ describe("visitSource", () => {
       },
     });
     expect(diagnostic?.level).toBe("error");
+  });
+
+  it("turns a RangeError whose message can't be read into a failure, not a throw", () => {
+    const source = parsed("a.js", "a;");
+    const unreadable = new RangeError("Maximum call stack size exceeded");
+    Object.defineProperty(unreadable, "message", {
+      get() {
+        throw new Error("no message for you");
+      },
+    });
+    expect(
+      visitSource(source, {
+        Identifier() {
+          throw unreadable;
+        },
+      }),
+    ).toEqual([
+      {
+        level: "error",
+        message: "Checking this file failed, so some of its code was not checked.",
+        file: "a.js",
+      },
+    ]);
   });
 
   it("turns a failing visitor into a diagnostic, without its message", () => {

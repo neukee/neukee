@@ -58,9 +58,13 @@ const MAX_NESTING = 500;
 // each row says what it needs:
 // - .js, .jsx, .mjs and .cjs are parsed as JSX, since React and Next.js projects put JSX in them;
 // - declaration files are "dts", where `export const a: number;` is valid and in a .ts file isn't;
-// - .cjs and .cts are CommonJS, as the parser itself would guess (no top-level `await`).
+// - .mjs and .mts are modules and .cjs and .cts are CommonJS, as Node loads them whatever they
+//   contain. Without `sourceType` the parser decides from the content, and a file with no import
+//   or export becomes a script, which accepts code that no module does (`with`, `<!--`);
+// - .js and .ts are left to the parser, since they hold either, depending on the project.
 // The `.d.*` rows come first so that they win over `.ts`, `.mts` and `.cts`.
 const JSX: ParserOptions = { lang: "jsx" };
+const MODULE: ParserOptions = { sourceType: "module" };
 const COMMONJS: ParserOptions = { sourceType: "commonjs" };
 const LANGUAGES: ReadonlyArray<readonly [suffix: string, options: ParserOptions]> = [
   [".d.ts", { lang: "dts" }],
@@ -68,11 +72,11 @@ const LANGUAGES: ReadonlyArray<readonly [suffix: string, options: ParserOptions]
   [".d.cts", { lang: "dts" }],
   [".ts", { lang: "ts" }],
   [".tsx", { lang: "tsx" }],
-  [".mts", { lang: "ts" }],
+  [".mts", { lang: "ts", ...MODULE }],
   [".cts", { lang: "ts", ...COMMONJS }],
   [".js", JSX],
   [".jsx", JSX],
-  [".mjs", JSX],
+  [".mjs", { ...JSX, ...MODULE }],
   [".cjs", { ...JSX, ...COMMONJS }],
 ];
 
@@ -82,10 +86,17 @@ const LANGUAGES: ReadonlyArray<readonly [suffix: string, options: ParserOptions]
  * never quotes the parser's own text: it can carry the file's content.
  */
 export function parseSource(file: { path: string; content: string }): SourceParse {
-  const path = file.path.toLowerCase();
-  const options = LANGUAGES.find(([suffix]) => path.endsWith(suffix))?.[1];
+  const options = languageOf(file.path);
   if (options === undefined) return { source: undefined, diagnostics: [] };
+  return parseWith(file, options);
+}
 
+function languageOf(path: string): ParserOptions | undefined {
+  const lower = path.toLowerCase();
+  return LANGUAGES.find(([suffix]) => lower.endsWith(suffix))?.[1];
+}
+
+function parseWith(file: { path: string; content: string }, options: ParserOptions): SourceParse {
   const skipped = (level: Diagnostic["level"], message: string): SourceParse => ({
     source: undefined,
     diagnostics: [{ level, message, file: file.path }],
@@ -140,7 +151,7 @@ export function visitSource(source: ParsedSource, visitor: VisitorObject): Diagn
   } catch (error) {
     // The JavaScript stack running out on a very deep tree: about 1,400 levels of nested objects,
     // and a few thousand operators in a row, which the bracket count doesn't see.
-    const tooDeep = error instanceof RangeError && /call stack/i.test(error.message);
+    const tooDeep = isStackOverflow(error);
     return [
       tooDeep
         ? {
@@ -158,14 +169,26 @@ export function visitSource(source: ParsedSource, visitor: VisitorObject): Diagn
   }
 }
 
+/** The error is the visitor's, so even reading its message can throw. */
+function isStackOverflow(error: unknown): boolean {
+  try {
+    return error instanceof RangeError && /call stack/i.test(error.message);
+  } catch {
+    return false;
+  }
+}
+
 export interface SyntaxCheck {
   ok: boolean;
   diagnostics: Diagnostic[];
 }
 
-/** Parses one source file without running it (T-000): `ok` unless something is wrong with it. */
+/**
+ * Parses one source file without running it (T-000): `ok` unless something is wrong with it. Any
+ * name is parsed, unlike `parseSource`; one that isn't a source file gets the parser's own guess.
+ */
 export function checkSyntax(file: string, source: string): SyntaxCheck {
-  const { diagnostics } = parseSource({ path: file, content: source });
+  const { diagnostics } = parseWith({ path: file, content: source }, languageOf(file) ?? {});
   return { ok: diagnostics.length === 0, diagnostics };
 }
 
