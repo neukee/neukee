@@ -41,7 +41,7 @@ const SKIP_DIRECTORIES = new Set(["node_modules", ".next", "dist", "build", "cov
 const LOCKFILE_OVER_CAP =
   "This lockfile is larger than 16 MiB, so it was not read and its dependencies were not checked.";
 const PACKAGE_JSON_OVER_CAP =
-  "This package.json is larger than 1 MiB, so it was not read and its engines.node and dependencies were not checked.";
+  "This package.json is larger than 1 MiB, so it was not read: its Node.js version (engines.node, volta.node) and dependency ranges were not checked.";
 const INVALID_PATH = "Skipped a path invalid for report output.";
 const TOO_COSTLY =
   "Checking this path against .gitignore rules ran out of its work budget, so it was scanned.";
@@ -264,13 +264,15 @@ function readFileOnce(root: string, absolutePath: string, maxBytes: number): Rea
     descriptor = openSync(absolutePath, OPEN_FLAGS);
     const opened = fstatSync(descriptor);
     if (!opened.isFile()) return { kind: "unsafe" };
-    if (opened.size > maxBytes) return { kind: "too-large" };
     // O_NOFOLLOW only covers the last path component: a parent folder swapped for a link after
     // the walk checked it would still be followed. So the open file must still be the one at this
     // path, and the path must still resolve inside the root.
     const current = statSync(absolutePath);
     if (opened.dev !== current.dev || opened.ino !== current.ino) return { kind: "unsafe" };
     if (!isWithin(root, realpathSync(absolutePath))) return { kind: "unsafe" };
+    // After those checks, so the size of a file outside the root never decides the result (a
+    // "too large" warning is visible). Still before the buffer is allocated.
+    if (opened.size > maxBytes) return { kind: "too-large" };
     const buffer = Buffer.alloc(opened.size);
     let bytesRead = 0;
     while (bytesRead < buffer.length) {

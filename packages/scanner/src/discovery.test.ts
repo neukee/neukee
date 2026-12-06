@@ -531,7 +531,7 @@ describe("file discovery", () => {
   // An oversized package.json hides engines.node and the dependency ranges, so it is reported;
   // other oversized files are only counted (Sreeram, 2026-12-05).
   const PACKAGE_JSON_OVER_CAP =
-    "This package.json is larger than 1 MiB, so it was not read and its engines.node and dependencies were not checked.";
+    "This package.json is larger than 1 MiB, so it was not read: its Node.js version (engines.node, volta.node) and dependency ranges were not checked.";
 
   it("skips a package.json over 1 MiB at any depth, and says so", () => {
     const root = copyFixture();
@@ -572,6 +572,12 @@ describe("file discovery", () => {
       "Package.json",
       " package.json",
       "package.json5",
+      // A Cyrillic "a" in place of the Latin one.
+      `p${String.fromCodePoint(0x0430)}ckage.json`,
+      // A full-width "p", which Unicode compatibility normalization (NFKC) would turn into a Latin one.
+      `${String.fromCodePoint(0xff50)}ackage.json`,
+      // Windows drops a trailing space when it creates a file, which would make a real package.json.
+      ...(process.platform === "win32" ? [] : ["package.json "]),
     ];
     for (const name of names)
       writeFileSync(join(root, "lookalikes", name), Buffer.alloc(2 * MIB, 0x61));
