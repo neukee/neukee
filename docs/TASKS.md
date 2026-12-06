@@ -266,7 +266,8 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-021 · AST infrastructure
 
-- Status: reserved for session 2 (starts after T-015 merges; Sreeram, 2026-11-30)
+- Status: done (session 2, PR #34, `9c1e8e1`, 2026-12-06; the `oxc-parser` 0.160.0 bump went with it and closed Dependabot #28)
+- Note: the done-when is met at `parseSource` level over `discoverFiles`, not through `scan()`. `scan()` does not parse source files until T-021b lands (ADR-027). The crash payloads are fixtures in `fixtures/repos/parser-crash/` (PR #35).
 - Depends on: T-005b
 - Human review: no
 - Build: Bump `oxc-parser` to 0.160.0 first (this supersedes Dependabot #28, held for this task); parse each source file with `oxc-parser`; a small visitor helper; line/column from offsets (1-based, columns in UTF-16 code units; ADR-011); parse errors become diagnostics; parse files in parallel only if measurement shows it is needed.
@@ -274,8 +275,9 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-021b · Parse source files in a killable process
 
-- Status: todo (session 2, after T-021 merges; Sreeram, 2026-12-05, ADR-026)
+- Status: in progress (session 2, branch `t-021b-killable-parse`; Sreeram, 2026-12-06, ADR-026)
 - Depends on: T-021
+- Notes: the design points from T-021's build are in ADR-027; the crash payloads to test against are in `fixtures/repos/parser-crash/` (PR #35).
 - Human review: no
 - Build: foundational (Opus), hostile input. Sreeram named the task "killable-process parsing"; the scope here is Claude's reading and session 2's T-021 notes decide the details. A parse that runs away on a hostile source file must be stoppable: run the parse in a child process (or worker) that the scanner kills after a time limit, and turn a killed or crashed parse into a Diagnostic that names the file and never echoes content. The scan goes on. Measure the cost of the process and batch files if it matters; record the choice in an ADR.
 - Done when: a file that makes the parser exceed the limit is killed and reported, and the rest of the fixture scans; ordinary files parse with the same results as in T-021. This task being merged by Dec 10 is the decision point in ADR-026.
@@ -418,6 +420,7 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 
 - Status: todo
 - Depends on: T-033
+- Note (2026-12-06): cloned public repositories won't contain a deliberately hostile file. The parser crash payloads are in `fixtures/repos/parser-crash/` (ADR-027); once T-021b lands, the job should also scan that fixture and expect diagnostics, never a crash.
 - Human review: no
 - Build: `corpus/repos.yaml` lists 100+ public Node.js and Next.js repos, each pinned to a commit SHA (mixed sizes and package managers). A script clones them shallowly in CI only (never in tests), runs the CLI, and compares the JSON output with stored expectations. The nightly workflow fails on any crash, timeout (over 60 s), or unexpected output change.
 - Done when: the job runs green nightly; a deliberately broken detector in a branch makes it fail.
