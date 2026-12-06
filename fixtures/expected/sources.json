@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "tool": {
+    "name": "neukee",
+    "version": "0.0.0-test"
+  },
+  "scannedAt": "1970-01-01T00:00:00Z",
+  "root": ".",
+  "targets": [
+    {
+      "tool": "node",
+      "version": "26",
+      "source": "flag"
+    }
+  ],
+  "detected": {
+    "node": [
+      ">=18"
+    ],
+    "frameworks": {}
+  },
+  "findings": [],
+  "diagnostics": [
+    {
+      "level": "warning",
+      "message": "Syntax error at line 3, column 10, plus 1 more, so this file was skipped and findings in it are missing.",
+      "file": "crlf/broken.js"
+    },
+    {
+      "level": "warning",
+      "message": "Syntax error at line 3, column 23, so this file was skipped and findings in it are missing.",
+      "file": "src/broken.ts"
+    }
+  ],
+  "stats": {
+    "filesScanned": 9,
+    "filesSkipped": 0
+  }
+}

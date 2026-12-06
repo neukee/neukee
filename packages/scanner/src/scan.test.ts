@@ -172,3 +172,63 @@ describe("scan: runtime findings", () => {
     );
   });
 });
+
+// Source files are hostile input to a native parser, so scan() only parses them in a child process
+// (T-021b, ADR-027). These payloads end a parser that runs in the scanner's own process.
+describe("scan: source files", { timeout: 60_000 }, () => {
+  const ENGINES = JSON.stringify({ name: "app", engines: { node: "18.x" } });
+  /** The brackets cancel for the bracket guard, but the parser's stack overflows. */
+  const SEGFAULT = "(/*)*/".repeat(20_000);
+
+  it("reports a syntax error in a source file, and the rest of the repository scans", () => {
+    const withSources = scan(
+      tempRepo({
+        "package.json": ENGINES,
+        "src/broken.ts": "const a: number = ;\n",
+        "src/good.ts": "export const a = 1;\n",
+      }),
+      [NODE_26],
+      tool,
+      options,
+    );
+    const without = scan(tempRepo({ "package.json": ENGINES }), [NODE_26], tool, options);
+    expect(withSources.diagnostics).toEqual([
+      {
+        level: "warning",
+        message:
+          "Syntax error at line 1, column 19, so this file was skipped and findings in it are missing.",
+        file: "src/broken.ts",
+      },
+    ]);
+    expect(withSources.findings.length).toBeGreaterThan(0);
+    expect(withSources.findings).toEqual(without.findings);
+    expect(withSources.stats.filesScanned).toBe(3);
+  });
+
+  it("survives a file that ends the parser's process, and reports it", () => {
+    const root = tempRepo({
+      "package.json": ENGINES,
+      "src/a.ts": "const a: number = ;\n",
+      "src/bomb.js": SEGFAULT,
+      "src/z.ts": "const z: number = ;\n",
+    });
+    const report = scan(root, [NODE_26], tool, options);
+    expect(validateReport(report).valid).toBe(true);
+    expect(report.diagnostics.map((d) => [d.file, d.level])).toEqual([
+      ["src/a.ts", "warning"],
+      ["src/bomb.js", "error"],
+      ["src/z.ts", "warning"],
+    ]);
+    expect(report.findings.length).toBeGreaterThan(0);
+    // Nothing of the file, and nothing of where it was, gets into the report.
+    expect(JSON.stringify(report)).not.toContain(root);
+    expect(JSON.stringify(report)).not.toContain("(/*");
+    expect(JSON.stringify(scan(root, [NODE_26], tool, options))).toBe(JSON.stringify(report));
+  });
+
+  it("scans the sources fixture: syntax errors reported, the good files left alone", async () => {
+    const report = scanFixture("sources", [NODE_26]);
+    expect(report.diagnostics.map((d) => d.file)).toEqual(["crlf/broken.js", "src/broken.ts"]);
+    await matchGolden("sources", report);
+  });
+});

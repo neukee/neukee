@@ -12,12 +12,17 @@ import {
  * before anything relies on it, and nothing in this file throws: a file that can't be parsed
  * becomes one diagnostic and is skipped.
  *
- * Nothing calls this on a scanned repository yet, on purpose. The parser is native code run in
- * the scanner's own process, and hostile input can end that process: deep nesting overflows its
- * stack, and many recoverable errors, worst on one long line, exhaust memory (`x=1_;` repeated:
- * 60 KB took 2 GB, 125 KB aborted node). Neither can be caught. `scan()` calls `parseSource` only
- * once parsing runs in a child process that can be killed (decided 2026-12-05, before T-022).
+ * The parser is native code, and hostile input can end the process that runs it: deep nesting
+ * overflows its stack, and many recoverable errors, worst on one long line, exhaust memory (`x=1_;`
+ * repeated: 60 KB took 2 GB, 125 KB aborted node). Neither can be caught. So the scanner never calls
+ * `parseSource` in its own process: `scan()` reaches it only through source-process.ts, which runs
+ * it in a child process that can be killed (T-021b, ADR-027).
  */
+
+export interface SourceFile {
+  path: string;
+  content: string;
+}
 
 export interface Position {
   /** 1-based. */
@@ -85,10 +90,15 @@ const LANGUAGES: ReadonlyArray<readonly [suffix: string, options: ParserOptions]
  * a source file is skipped without a diagnostic. The message says where the first error is, and
  * never quotes the parser's own text: it can carry the file's content.
  */
-export function parseSource(file: { path: string; content: string }): SourceParse {
+export function parseSource(file: SourceFile): SourceParse {
   const options = languageOf(file.path);
   if (options === undefined) return { source: undefined, diagnostics: [] };
   return parseWith(file, options);
+}
+
+/** Whether `parseSource` reads a file of this name, which it decides by the extension. */
+export function isSourceFile(path: string): boolean {
+  return languageOf(path) !== undefined;
 }
 
 function languageOf(path: string): ParserOptions | undefined {
@@ -96,7 +106,7 @@ function languageOf(path: string): ParserOptions | undefined {
   return LANGUAGES.find(([suffix]) => lower.endsWith(suffix))?.[1];
 }
 
-function parseWith(file: { path: string; content: string }, options: ParserOptions): SourceParse {
+function parseWith(file: SourceFile, options: ParserOptions): SourceParse {
   const skipped = (level: Diagnostic["level"], message: string): SourceParse => ({
     source: undefined,
     diagnostics: [{ level, message, file: file.path }],

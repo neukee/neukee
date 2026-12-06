@@ -4,6 +4,7 @@ import { discoverFiles } from "./discover.js";
 import { sortAndDedupe, sortDiagnostics } from "./report.js";
 import { declaredValue, runtimeFindings } from "./runtime-findings.js";
 import { type NodeVersionDeclaration, readRuntimeSources } from "./runtime-sources.js";
+import { sourceChecker } from "./source-process.js";
 
 export interface ScanOptions {
   /** The catalog's entries; every finding's knowledge (severity, fix, source) comes from them. */
@@ -30,6 +31,8 @@ export function scan(
   const diagnostics: Diagnostic[] = [];
   const declarations: NodeVersionDeclaration[] = [];
   const packageDirs: string[] = [];
+  // Source files are hostile input to native code, so they are only ever parsed in a child process.
+  const sources = sourceChecker();
   let filesScanned = 0;
   let filesSkipped = 0;
   for (const event of discoverFiles(root)) {
@@ -41,6 +44,7 @@ export function scan(
         diagnostics.push(...read.diagnostics);
         const dir = packageDirOf(event.file.path);
         if (dir !== undefined) packageDirs.push(dir);
+        sources.add(event.file);
         break;
       }
       case "skipped":
@@ -53,6 +57,7 @@ export function scan(
         assertNever(event);
     }
   }
+  diagnostics.push(...sources.finish());
   return {
     schemaVersion: 1,
     tool,

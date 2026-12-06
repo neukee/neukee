@@ -1,0 +1,59 @@
+import { writeSync } from "node:fs";
+import process from "node:process";
+import { workerData } from "node:worker_threads";
+
+/**
+ * Runs in a thread of the child (source-child.ts), because the main thread is stuck inside the
+ * parser, in native code, when a file takes too long or uses too much memory. It watches which
+ * file the main thread is on and, when one has taken more than the time limit or the process has
+ * grown past the memory limit, says so on stdout and kills the whole process. The parent reads the
+ * message and knows it was a limit, not a crash. The memory limit is on the resident size of the
+ * process because V8's own cap (`--max-old-space-size`) doesn't hold it: with the cap at 512 MB,
+ * 125 KB of `x=1_;` still reached 5 GB before node gave up.
+ */
+
+interface WatchdogData {
+  /** The main thread stores the number of the file it is on, counting from 1; 0 between files. */
+  state: Int32Array;
+  limitMs: number;
+  memoryMb: number;
+}
+
+function isWatchdogData(value: unknown): value is WatchdogData {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "state" in value &&
+    value.state instanceof Int32Array &&
+    "limitMs" in value &&
+    typeof value.limitMs === "number" &&
+    "memoryMb" in value &&
+    typeof value.memoryMb === "number"
+  );
+}
+
+const data: unknown = workerData;
+if (!isWatchdogData(data)) throw new Error("The watchdog was started without its state.");
+const { state, limitMs, memoryMb } = data;
+const memoryLimit = memoryMb * 1024 * 1024;
+
+let seen = 0;
+let since = performance.now();
+setInterval(() => {
+  const current = Atomics.load(state, 0);
+  const now = performance.now();
+  if (current !== seen) {
+    seen = current;
+    since = now;
+  } else if (current !== 0 && now - since > limitMs) {
+    stop({ i: current - 1, stopped: "time" });
+  } else if (current !== 0 && process.memoryUsage.rss() > memoryLimit) {
+    stop({ i: current - 1, stopped: "memory" });
+  }
+}, 20);
+
+function stop(message: { i: number; stopped: "time" | "memory" }): never {
+  writeSync(1, `${JSON.stringify(message)}\n`);
+  process.kill(process.pid, "SIGKILL");
+  throw new Error("Unreachable: the process was killed.");
+}
