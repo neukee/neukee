@@ -201,7 +201,7 @@ describe("native/install-script edge cases", () => {
   });
 });
 
-describe("a lockfile that flags thousands of packages", () => {
+describe("a scan that finds thousands of flagged packages", () => {
   const flagged = (count: number) =>
     JSON.stringify({
       lockfileVersion: 3,
@@ -213,32 +213,50 @@ describe("a lockfile that flags thousands of packages", () => {
       ),
     });
 
-  it("lists the first 200 in name order and counts the rest in one diagnostic", () => {
+  it("lists the first 500 in name order and counts the rest in one diagnostic", () => {
     const { report, native } = nativeFindings(repo({ "package-lock.json": flagged(2500) }));
-    expect(native).toHaveLength(200);
+    expect(native).toHaveLength(500);
     expect(native[0]?.message).toMatch(/^pkg-00000@1\.0\.0 is flagged/);
-    expect(native[199]?.message).toMatch(/^pkg-00199@1\.0\.0 is flagged/);
+    expect(native[499]?.message).toMatch(/^pkg-00499@1\.0\.0 is flagged/);
     expect(report.diagnostics).toEqual([
       {
         level: "warning",
         message:
-          "This lockfile flags 2300 more dependencies as running an install script than the 200 listed, so they are not listed. Check your native dependencies by hand before upgrading Node.js.",
+          "Not listed: 2000 of the 2500 dependencies this lockfile flags as running an install script (the report lists at most 500 in all). Check your native dependencies by hand before upgrading Node.js.",
         file: "package-lock.json",
       },
     ]);
   });
 
-  it("says nothing extra at exactly 200", () => {
-    const { report, native } = nativeFindings(repo({ "package-lock.json": flagged(200) }));
-    expect(native).toHaveLength(200);
+  it("says nothing extra at exactly 500", () => {
+    const { report, native } = nativeFindings(repo({ "package-lock.json": flagged(500) }));
+    expect(native).toHaveLength(500);
     expect(report.diagnostics).toEqual([]);
   });
 
-  it("applies the cap to each lockfile on its own", () => {
-    const { native } = nativeFindings(
-      repo({ "package-lock.json": flagged(250), "apps/web/package-lock.json": flagged(250) }),
+  it("spends one budget over all the lockfiles, in the order they are found", () => {
+    const lock = flagged(300);
+    const { report, native } = nativeFindings(
+      repo({
+        "a/package-lock.json": lock,
+        "b/package-lock.json": lock,
+        "c/package-lock.json": lock,
+      }),
     );
-    expect(native).toHaveLength(400);
+    const listed = (folder: string) =>
+      native.filter((f) => f.locations[0]?.file.startsWith(`${folder}/`)).length;
+    expect([listed("a"), listed("b"), listed("c")]).toEqual([300, 200, 0]);
+    expect(report.diagnostics.map((d) => [d.file, d.message.slice(0, 40)])).toEqual([
+      ["b/package-lock.json", "Not listed: 100 of the 300 dependencies"],
+      ["c/package-lock.json", "Not listed: 300 of the 300 dependencies"],
+    ]);
+  });
+
+  it("stops at the cap across thousands of small lockfiles", () => {
+    const files: Record<string, string> = {};
+    for (let i = 0; i < 1000; i++) files[`apps/app-${i}/package-lock.json`] = flagged(5);
+    const { native } = nativeFindings(repo(files));
+    expect(native).toHaveLength(500);
   });
 });
 

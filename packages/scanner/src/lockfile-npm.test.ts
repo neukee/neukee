@@ -500,7 +500,7 @@ describe("a lockfile that can't be read gives a diagnostic, never a crash", () =
 
   describe("nesting", () => {
     const NESTED =
-      "This lockfile is nested more deeply than a lockfile is (a merge conflict or a damaged file), so its packages weren't read.";
+      "This lockfile is nested more than 100 levels deep, which a lockfile never is, so its packages weren't read.";
     const MIB16 = 16 * 1024 * 1024;
 
     it("stops 16 MiB of opening brackets before JSON.parse can run out of memory", () => {
@@ -513,6 +513,14 @@ describe("a lockfile that can't be read gives a diagnostic, never a crash", () =
       // Valid JSON either way, so only the depth check can tell them apart.
       unreadable(`${"[".repeat(100)}${"]".repeat(100)}`, NOT_OBJECT);
       unreadable(`${"[".repeat(101)}${"]".repeat(101)}`, NESTED);
+    });
+
+    it("sees a string end after an escaped backslash, so brackets after it count", () => {
+      // The first string ends in one backslash, the second in two: a check that skipped one
+      // character too many after a backslash would stay inside the string and miss the brackets.
+      const more = ",[".repeat(101);
+      unreadable(`${String.raw`["x\\"`}${more}`, NESTED);
+      unreadable(`${String.raw`["x\\\\"`}${more}`, NESTED);
     });
 
     it("counts closing brackets, so a long flat file isn't nested", () => {

@@ -51,7 +51,7 @@ export function readNpmLockfile(file: { path: string; content: string }): Lockfi
   // A byte order mark isn't JSON; it adds no line, so positions below don't need to know of it.
   const text = file.content.charCodeAt(0) === 0xfeff ? file.content.slice(1) : file.content;
   if (nestsDeeperThan(text, MAX_NESTING)) {
-    return fail("is nested more deeply than a lockfile is (a merge conflict or a damaged file)");
+    return fail(`is nested more than ${MAX_NESTING} levels deep, which a lockfile never is`);
   }
   let parsed: unknown;
   try {

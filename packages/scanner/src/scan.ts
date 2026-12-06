@@ -4,7 +4,7 @@ import { discoverFiles } from "./discover.js";
 import type { LockfileRead } from "./lockfile.js";
 import { readNpmLockfile } from "./lockfile-npm.js";
 import { readPnpmLockfile } from "./lockfile-pnpm.js";
-import { nativeFindings } from "./native-findings.js";
+import { MAX_NATIVE_FINDINGS, nativeFindings } from "./native-findings.js";
 import { sortAndDedupe, sortDiagnostics } from "./report.js";
 import { declaredValue, runtimeFindings } from "./runtime-findings.js";
 import { type NodeVersionDeclaration, readRuntimeSources } from "./runtime-sources.js";
@@ -53,6 +53,7 @@ export function scan(
           const native = nativeFindings({
             path: event.file.path,
             read: lockfile,
+            budget: MAX_NATIVE_FINDINGS - nativeResults.length,
             targets,
             entries: options.entries,
           });

@@ -14,14 +14,17 @@ export const NATIVE_RULE_IDS = ["native/install-script"] as const;
 const NO_FLAG =
   "This lockfile's format records no install-script flag, so the scan can't tell which dependencies build native code. A package that happens to be flagged is still reported; for the rest, check your native dependencies by hand before upgrading Node.js.";
 
-// A hostile lockfile can flag every one of hundreds of thousands of packages. Findings past this
-// many are counted in one diagnostic, not listed (ADR-029: "a cap on packages per lockfile").
-const MAX_FINDINGS_PER_LOCKFILE = 200;
+// A hostile lockfile can flag every one of hundreds of thousands of packages, and a hostile
+// repository can spread them over thousands of small lockfiles. So the whole scan lists at most
+// this many; each lockfile counts what it couldn't list in one diagnostic (ADR-029).
+export const MAX_NATIVE_FINDINGS = 500;
 
 export function nativeFindings(input: {
   /** The lockfile's repo-relative path, and what its reader returned. */
   path: string;
   read: LockfileRead;
+  /** How many more findings the scan may list: MAX_NATIVE_FINDINGS less those already listed. */
+  budget: number;
   targets: readonly ReportTarget[];
   entries: readonly CatalogEntry[];
 }): { findings: Finding[]; diagnostics: Diagnostic[] } {
@@ -36,7 +39,8 @@ export function nativeFindings(input: {
     diagnostics.push({ level: "warning", message: NO_FLAG, file: path });
   }
   const flagged = read.packages.filter((locked) => locked.hasInstallScript);
-  for (const locked of flagged.slice(0, MAX_FINDINGS_PER_LOCKFILE)) {
+  const listed = flagged.slice(0, Math.max(0, input.budget));
+  for (const locked of listed) {
     findings.push({
       ruleId: rule.id,
       severity: rule.severity,
@@ -48,11 +52,11 @@ export function nativeFindings(input: {
       target: { tool: target.tool, version: target.version },
     });
   }
-  const unlisted = flagged.length - MAX_FINDINGS_PER_LOCKFILE;
+  const unlisted = flagged.length - listed.length;
   if (unlisted > 0) {
     diagnostics.push({
       level: "warning",
-      message: `This lockfile flags ${unlisted} more dependencies as running an install script than the ${MAX_FINDINGS_PER_LOCKFILE} listed, so they are not listed. Check your native dependencies by hand before upgrading Node.js.`,
+      message: `Not listed: ${unlisted} of the ${flagged.length} dependencies this lockfile flags as running an install script (the report lists at most ${MAX_NATIVE_FINDINGS} in all). Check your native dependencies by hand before upgrading Node.js.`,
       file: path,
     });
   }
