@@ -26,4 +26,23 @@ export interface LockfileRead {
   /** One entry per name and version, sorted by name and then version. */
   packages: LockedPackage[];
   diagnostics: Diagnostic[];
+  /**
+   * Set when the format documents no install-script flag (pnpm lockfile 9): a package's
+   * `hasInstallScript` is true only if the file happens to flag it, and false says nothing about its
+   * scripts, so T-020 reports that instead of "none found". Absent for npm 2 and 3 and for pnpm 6,
+   * which record one (ADR-028).
+   */
+  noInstallScriptFlag?: true;
+}
+
+// npm's rules for names: at most 214 characters including the scope, URL-safe characters, and
+// no leading dot or underscore. Linear: each part is one class and one star between literals.
+const NAME = /^(?:@[A-Za-z0-9~-][A-Za-z0-9._~-]*\/)?[A-Za-z0-9~-][A-Za-z0-9._~-]*$/;
+
+export function isPackageName(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 214 && NAME.test(value);
+}
+
+export function compare(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }

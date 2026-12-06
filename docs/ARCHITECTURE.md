@@ -26,7 +26,7 @@ Both are **local-first**: no server, no database, no account, no network calls. 
 | Tests         | Vitest                                                                          | Fast, ESM-native, snapshot support                                                                          |
 | Lint + format | Biome                                                                           | One fast tool instead of ESLint + Prettier                                                                  |
 | JS/TS parsing | `oxc-parser`                                                                    | Fast, error-tolerant, does not depend on the TypeScript compiler API (which TypeScript 7 does not ship yet) |
-| YAML          | `yaml`                                                                          | pnpm lockfiles, Yarn Berry lockfiles, GitHub workflow files, catalog entries                                |
+| YAML          | `yaml`                                                                          | Yarn Berry lockfiles, GitHub workflow files, catalog entries (pnpm lockfiles are read by line, ADR-028)     |
 | Versions      | `semver`                                                                        | Range and version comparison                                                                                |
 | CLI arguments | `node:util` `parseArgs`                                                         | Built in; one fewer dependency to trust                                                                     |
 | Release       | Changesets + npm trusted publishing (OIDC) from GitHub Actions, with provenance | Signed, traceable releases with no stored npm token; buyers' security teams check this                      |
