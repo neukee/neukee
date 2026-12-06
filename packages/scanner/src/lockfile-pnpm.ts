@@ -112,6 +112,7 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       expectColon = undefined;
       s = s.slice(1).trimStart();
       const rest = inlineValue(s).kind;
+      if (rest === "empty-map") valueFrom = indent + 1; // deeper lines belong to the `{}`, as after `key: {}`
       if (rest === "none" || rest === "empty-map") continue; // nothing, a comment or `{}`
       indent += 2;
     }

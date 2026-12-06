@@ -609,6 +609,23 @@ describe("what pnpm writes that a first reader missed or refused", () => {
     expect(read(text).diagnostics).toEqual([]);
   });
 
+  it("reads the lines under an explicit key with an empty map as part of the value, not as entries", () => {
+    const text = [
+      "lockfileVersion: '6.0'",
+      "packages:",
+      "  ? /a@1.0.0",
+      "  : {}",
+      "      requiresBuild: true",
+      "  /b@1.0.0: {}",
+      "      requiresBuild: true",
+      "",
+    ].join("\n");
+    expect(read(text).packages).toEqual([
+      pkg("a", "1.0.0", { line: 3 }),
+      pkg("b", "1.0.0", { line: 6 }),
+    ]);
+  });
+
   it("ends the environment document at a line that is exactly three dashes", () => {
     const text = [
       "---",
@@ -771,8 +788,12 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     ["a complex key with a scalar value", `${head}? ${SECRET}\n: 1\n`],
     ["a complex key with no value line", `${head}? ${SECRET}\nb: 1\n`],
     ["a complex key cut off", `${head}? ${SECRET}\n`],
-    ["a complex key that is a list", `${head}? [${SECRET}]\n: 1\n`],
-    ["a complex key that is a map", `${head}? {}\n: ${SECRET}\n`],
+    ["a complex key that is a list", `${head}? [${SECRET}]\n: a: 1\n`],
+    ["a complex key that is a map", `${head}? {}\n: ${SECRET}: 1\n`],
+    [
+      "an importer's dependency written as an empty map",
+      `${head}importers:\n  .:\n    dependencies:\n      a: {}\npackages:\n  a@1.0.0: {}\n  ${SECRET}\n`,
+    ],
     ["a second document after the first line", `${head}---\nx: 1\n---\n${SECRET}: 1\n`],
     ["a complex key whose value is indented less", `${head}packages:\n  ? ${SECRET}\n: x: 1\n`],
     ["a value with no key", `${head}: ${SECRET}\n`],
