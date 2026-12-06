@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import type { CatalogEntry, Diagnostic, ReportTarget, ScanReport } from "@neukee/core";
+import type { CatalogEntry, Diagnostic, Finding, ReportTarget, ScanReport } from "@neukee/core";
 import { discoverFiles } from "./discover.js";
 import type { LockfileRead } from "./lockfile.js";
 import { readNpmLockfile } from "./lockfile-npm.js";
@@ -34,7 +34,7 @@ export function scan(
   const diagnostics: Diagnostic[] = [];
   const declarations: NodeVersionDeclaration[] = [];
   const packageDirs: string[] = [];
-  const lockfiles: { path: string; read: LockfileRead }[] = [];
+  const nativeResults: Finding[] = [];
   let filesScanned = 0;
   let filesSkipped = 0;
   for (const event of discoverFiles(root)) {
@@ -46,10 +46,18 @@ export function scan(
         diagnostics.push(...read.diagnostics);
         const dir = packageDirOf(event.file.path);
         if (dir !== undefined) packageDirs.push(dir);
+        // Each lockfile read can be large, so only its findings are kept.
         const lockfile = readLockfile(event.file);
         if (lockfile !== undefined) {
-          lockfiles.push({ path: event.file.path, read: lockfile });
           diagnostics.push(...lockfile.diagnostics);
+          const native = nativeFindings({
+            path: event.file.path,
+            read: lockfile,
+            targets,
+            entries: options.entries,
+          });
+          nativeResults.push(...native.findings);
+          diagnostics.push(...native.diagnostics);
         }
         break;
       }
@@ -63,8 +71,6 @@ export function scan(
         assertNever(event);
     }
   }
-  const native = nativeFindings({ lockfiles, targets, entries: options.entries });
-  diagnostics.push(...native.diagnostics);
   return {
     schemaVersion: 1,
     tool,
@@ -80,7 +86,7 @@ export function scan(
         entries: options.entries,
         scannedAt,
       }),
-      ...native.findings,
+      ...nativeResults,
     ]),
     diagnostics: sortDiagnostics(diagnostics),
     stats: { filesScanned, filesSkipped },

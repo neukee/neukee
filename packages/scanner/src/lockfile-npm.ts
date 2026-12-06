@@ -18,6 +18,11 @@ type Entry = Record<string, unknown>;
 const MAX_CHARS = 16 * 1024 * 1024;
 const MODULES = "node_modules/";
 /**
+ * JSON nesting deeper than this isn't a lockfile: a real one is a few levels deep (a nested
+ * `dependencies` tree adds two per level), while 16 MiB of `[` makes JSON.parse peak near 1.3 GB.
+ */
+const MAX_NESTING = 100;
+/**
  * A package folder deeper or longer than this isn't treated as a project. Resolving each declared
  * dependency walks up from its folder, so the cap keeps that work linear in the file size.
  */
@@ -45,6 +50,9 @@ export function readNpmLockfile(file: { path: string; content: string }): Lockfi
   if (file.content.length > MAX_CHARS) return fail("is larger than 16 MiB");
   // A byte order mark isn't JSON; it adds no line, so positions below don't need to know of it.
   const text = file.content.charCodeAt(0) === 0xfeff ? file.content.slice(1) : file.content;
+  if (nestsDeeperThan(text, MAX_NESTING)) {
+    return fail("is nested more deeply than a lockfile is (a merge conflict or a damaged file)");
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -111,6 +119,31 @@ export function readNpmLockfile(file: { path: string; content: string }): Lockfi
     (a, b) => compare(a.name, b.name) || compare(a.version, b.version),
   );
   return { packages, diagnostics };
+}
+
+/**
+ * Whether brackets nest deeper than `limit`, in one linear pass that stops at the first excess.
+ * Brackets inside strings don't count; an unterminated string just ends the scan, and JSON.parse
+ * then reports the damage.
+ */
+function nestsDeeperThan(text: string, limit: number): boolean {
+  let depth = 0;
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (inString) {
+      if (code === 0x5c)
+        i++; // a backslash escapes the next character
+      else if (code === 0x22) inString = false;
+    } else if (code === 0x22) {
+      inString = true;
+    } else if (code === 0x5b || code === 0x7b) {
+      if (++depth > limit) return true;
+    } else if ((code === 0x5d || code === 0x7d) && depth > 0) {
+      depth--;
+    }
+  }
+  return false;
 }
 
 /** Where the last `node_modules/` folder of a location starts, if it is a whole path segment; else -1. */

@@ -3,7 +3,7 @@ import type { LockfileRead } from "./lockfile.js";
 
 /**
  * Native-addon findings (T-020, docs/SPEC-SCANNER.md §2.3, ADR-013): the lockfile flags a
- * dependency as running an install script, which is usually a native addon built for the Node.js
+ * dependency as running an install script, which may be a native addon built for the Node.js
  * that installs it. The flag is the only signal; no version table, no network. Never throws.
  */
 
@@ -14,9 +14,14 @@ export const NATIVE_RULE_IDS = ["native/install-script"] as const;
 const NO_FLAG =
   "This lockfile's format records no install-script flag, so the scan can't tell which dependencies build native code. A package that happens to be flagged is still reported; for the rest, check your native dependencies by hand before upgrading Node.js.";
 
+// A hostile lockfile can flag every one of hundreds of thousands of packages. Findings past this
+// many are counted in one diagnostic, not listed (ADR-029: "a cap on packages per lockfile").
+const MAX_FINDINGS_PER_LOCKFILE = 200;
+
 export function nativeFindings(input: {
-  /** Each lockfile as read, with its repo-relative path. */
-  lockfiles: readonly { path: string; read: LockfileRead }[];
+  /** The lockfile's repo-relative path, and what its reader returned. */
+  path: string;
+  read: LockfileRead;
   targets: readonly ReportTarget[];
   entries: readonly CatalogEntry[];
 }): { findings: Finding[]; diagnostics: Diagnostic[] } {
@@ -26,23 +31,30 @@ export function nativeFindings(input: {
   const findings: Finding[] = [];
   const diagnostics: Diagnostic[] = [];
   if (target === undefined || rule === undefined) return { findings, diagnostics };
-  for (const { path, read } of input.lockfiles) {
-    if (read.noInstallScriptFlag === true) {
-      diagnostics.push({ level: "warning", message: NO_FLAG, file: path });
-    }
-    for (const locked of read.packages) {
-      if (!locked.hasInstallScript) continue;
-      findings.push({
-        ruleId: rule.id,
-        severity: rule.severity,
-        title: rule.title,
-        message: `${locked.name}@${locked.version} is flagged by the lockfile as running an install script. ${rule.message}`,
-        ...(rule.fix === undefined ? {} : { fix: rule.fix }),
-        sourceUrl: rule.sourceUrl,
-        locations: [{ file: path, line: locked.line }],
-        target: { tool: target.tool, version: target.version },
-      });
-    }
+  const { path, read } = input;
+  if (read.noInstallScriptFlag === true) {
+    diagnostics.push({ level: "warning", message: NO_FLAG, file: path });
+  }
+  const flagged = read.packages.filter((locked) => locked.hasInstallScript);
+  for (const locked of flagged.slice(0, MAX_FINDINGS_PER_LOCKFILE)) {
+    findings.push({
+      ruleId: rule.id,
+      severity: rule.severity,
+      title: rule.title,
+      message: `${locked.name}@${locked.version} is flagged by the lockfile as running an install script. ${rule.message}`,
+      ...(rule.fix === undefined ? {} : { fix: rule.fix }),
+      sourceUrl: rule.sourceUrl,
+      locations: [{ file: path, line: locked.line }],
+      target: { tool: target.tool, version: target.version },
+    });
+  }
+  const unlisted = flagged.length - MAX_FINDINGS_PER_LOCKFILE;
+  if (unlisted > 0) {
+    diagnostics.push({
+      level: "warning",
+      message: `This lockfile flags ${unlisted} more dependencies as running an install script than the ${MAX_FINDINGS_PER_LOCKFILE} listed, so they are not listed. Check your native dependencies by hand before upgrading Node.js.`,
+      file: path,
+    });
   }
   return { findings, diagnostics };
 }

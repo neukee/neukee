@@ -498,6 +498,34 @@ describe("a lockfile that can't be read gives a diagnostic, never a crash", () =
     unreadable(content, NOT_JSON);
   });
 
+  describe("nesting", () => {
+    const NESTED =
+      "This lockfile is nested more deeply than a lockfile is (a merge conflict or a damaged file), so its packages weren't read.";
+    const MIB16 = 16 * 1024 * 1024;
+
+    it("stops 16 MiB of opening brackets before JSON.parse can run out of memory", () => {
+      unreadable("[".repeat(MIB16), NESTED);
+      unreadable('{"a":'.repeat(Math.floor(MIB16 / 5)), NESTED);
+      unreadable('{"a":['.repeat(Math.floor(MIB16 / 6)), NESTED);
+    });
+
+    it("allows 100 levels and refuses 101", () => {
+      // Valid JSON either way, so only the depth check can tell them apart.
+      unreadable(`${"[".repeat(100)}${"]".repeat(100)}`, NOT_OBJECT);
+      unreadable(`${"[".repeat(101)}${"]".repeat(101)}`, NESTED);
+    });
+
+    it("counts closing brackets, so a long flat file isn't nested", () => {
+      unreadable(`[${"[],".repeat(50_000)}[]]`, NOT_OBJECT);
+    });
+
+    it("ignores brackets and escaped quotes inside strings", () => {
+      const tricky = `${"[{".repeat(300)}"${"{[".repeat(300)}`;
+      const lockfile = lock({ "node_modules/a": { version: "1.0.0", resolved: tricky } });
+      expect(read(lockfile).packages).toEqual([pkg("a", "1.0.0", { direct: false })]);
+    });
+  });
+
   it("reports a lockfile cut off anywhere as not valid JSON", () => {
     const whole = fixture("v3");
     for (const end of [1, 2, 50, 400, 1500, whole.length - 3, whole.length - 2]) {

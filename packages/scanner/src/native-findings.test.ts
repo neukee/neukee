@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { missingRuleIds, scan } from "./index.js";
 
 // T-020 (docs/SPEC-SCANNER.md §2.3): a dependency the lockfile flags as running an install script
-// is usually a native addon, which may need an update and a rebuild for a new Node.js major.
+// may be a native addon, which may need an update and a rebuild for a new Node.js major.
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const { entries } = loadCatalog(`${repoRoot}catalog`);
@@ -176,17 +176,93 @@ describe("native/install-script edge cases", () => {
       entries: without,
     });
     expect(report.findings.filter((f) => f.ruleId.startsWith("native/"))).toEqual([]);
+    // Nothing is said about a rule that isn't there, not even the missing-flag warning.
+    expect(report.diagnostics).toEqual([]);
+  });
+
+  it("reads a lockfile by its own file name only", () => {
+    const lock = read("rules", "native-install-script", "positive", "package-lock.json");
+    const { report, native } = nativeFindings(
+      repo({
+        "package-lock.json.bak": lock,
+        "my-package-lock.json": lock,
+        "pnpm-lock.yaml.txt": pnpm9WithFlag,
+        "npm-shrinkwrap.json5": lock,
+      }),
+    );
+    expect(native).toEqual([]);
+    expect(report.diagnostics).toEqual([]);
+  });
+
+  it("reports a lockfile's own problems even when the targets have no node", () => {
+    const { report } = nativeFindings(repo({ "package-lock.json": "{ not json" }), [NEXT_16]);
+    expect(report.diagnostics).toHaveLength(1);
+    expect(report.diagnostics[0]).toMatchObject({ level: "warning", file: "package-lock.json" });
+  });
+});
+
+describe("a lockfile that flags thousands of packages", () => {
+  const flagged = (count: number) =>
+    JSON.stringify({
+      lockfileVersion: 3,
+      packages: Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [
+          `node_modules/pkg-${String(i).padStart(5, "0")}`,
+          { version: "1.0.0", hasInstallScript: true },
+        ]),
+      ),
+    });
+
+  it("lists the first 200 in name order and counts the rest in one diagnostic", () => {
+    const { report, native } = nativeFindings(repo({ "package-lock.json": flagged(2500) }));
+    expect(native).toHaveLength(200);
+    expect(native[0]?.message).toMatch(/^pkg-00000@1\.0\.0 is flagged/);
+    expect(native[199]?.message).toMatch(/^pkg-00199@1\.0\.0 is flagged/);
+    expect(report.diagnostics).toEqual([
+      {
+        level: "warning",
+        message:
+          "This lockfile flags 2300 more dependencies as running an install script than the 200 listed, so they are not listed. Check your native dependencies by hand before upgrading Node.js.",
+        file: "package-lock.json",
+      },
+    ]);
+  });
+
+  it("says nothing extra at exactly 200", () => {
+    const { report, native } = nativeFindings(repo({ "package-lock.json": flagged(200) }));
+    expect(native).toHaveLength(200);
+    expect(report.diagnostics).toEqual([]);
+  });
+
+  it("applies the cap to each lockfile on its own", () => {
+    const { native } = nativeFindings(
+      repo({ "package-lock.json": flagged(250), "apps/web/package-lock.json": flagged(250) }),
+    );
+    expect(native).toHaveLength(400);
+  });
+});
+
+describe("a lockfile nested far deeper than any real one", () => {
+  it.each([
+    ["opening brackets", "[".repeat(16 * 1024 * 1024)],
+    ["nested objects", '{"a":'.repeat(3 * 1024 * 1024)],
+  ])("gives one diagnostic and no finding for 16 MiB of %s", (_name, content) => {
+    const { report, native } = nativeFindings(repo({ "package-lock.json": content }));
+    expect(native).toEqual([]);
+    expect(report.diagnostics).toHaveLength(1);
+    expect(report.diagnostics[0]).toMatchObject({ level: "warning", file: "package-lock.json" });
   });
 });
 
 describe("the catalog entry native/install-script", () => {
   const entry = entries.find((e) => e.id === "native/install-script");
 
-  it("rests on Node.js's addon documentation and says the flag is usually, not always, a native build", () => {
+  it("rests on Node.js's addon documentation and says an install script may, not must, be a native build", () => {
     expect(entry?.sourceUrl).toBe("https://nodejs.org/api/addons.html");
     expect(entry?.applies).toEqual({ tool: "node" });
-    expect(entry?.message).toMatch(/usually/);
-    expect(entry?.message).toMatch(/but not always|can also be/);
+    expect(entry?.message).toMatch(/may be/);
+    expect(entry?.message).toMatch(/or something else|doesn't show/);
+    expect(entry?.message).not.toMatch(/usually/);
     expect(entry?.message).toMatch(/updated and recompiled/);
   });
 });
