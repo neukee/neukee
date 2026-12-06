@@ -177,7 +177,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-033d · Mutation run: the CLI test that calls `process.chdir`
 
-- Status: todo
+- Status: in review (session 1, PR #38, branch `t-033d-no-chdir`)
 - Depends on: T-033
 - Human review: no
 - Why (session 2's finding, recorded 2026-11-29): the one test that calls `process.chdir` (`packages/cli/src/run.test.ts`, "scans the folder it is run in when no path is given") can't run in a worker thread, where Node doesn't allow `chdir`. Vitest runs it in a forked process, so `pnpm test` passes, but Stryker's vitest runner fails on it, which breaks the nightly mutation run and the incremental runs on pull requests.
@@ -241,7 +241,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-016 · Lockfile: pnpm-lock.yaml
 
-- Status: in progress (session 1, branch `t-016-pnpm-lockfile`; Opus reviews)
+- Status: in review (session 1, PR #37, branch `t-016-pnpm-lockfile`; Opus review)
 - Depends on: T-015
 - Human review: no
 - Build: lockfile versions 6, 7 (if present), 9; importers for workspaces.
@@ -277,7 +277,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 - Status: in progress (session 2, branch `t-021b-killable-parse`; Sreeram, 2026-12-06, ADR-026)
 - Depends on: T-021
-- Notes: the design points from T-021's build are in ADR-027; the crash payloads to test against are in `fixtures/repos/parser-crash/` (PR #35).
+- Notes: the design points from T-021's build are in ADR-027; the crash payloads to test against are in `fixtures/repos/parser-crash/` (PR #35, merged). The PR provides a toggle for parsing source files in `scan()`: if T-022 and T-023 aren't merged by Dec 10, it is off for v0.1.0 and parsing returns with the Next.js rules (Sreeram, 2026-12-06, ADR-026). Its ADR is ADR-028; its size waiver (about 337 lines for the isolation code) is pre-approved.
 - Human review: no
 - Build: foundational (Opus), hostile input. Sreeram named the task "killable-process parsing"; the scope here is Claude's reading and session 2's T-021 notes decide the details. A parse that runs away on a hostile source file must be stoppable: run the parse in a child process that the scanner kills after a time limit (a worker thread dies with the process on a stack overflow, ADR-027), and turn a killed or crashed parse into a Diagnostic that names the file and never echoes content. The scan goes on. Measure the cost of the process and batch files if it matters; record the choice in an ADR.
 - Done when: a file that makes the parser exceed the limit is killed and reported, and the rest of the fixture scans; ordinary files parse with the same results as in T-021. This task being merged by Dec 10 is the decision point in ADR-026.
