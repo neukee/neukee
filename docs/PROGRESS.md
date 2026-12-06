@@ -43,7 +43,7 @@ From `docs/BRIEF.md` §7. `/checkpoint` updates the status column.
 ## Current state
 
 - **Phase:** 1 — Detectors (the thin path T-033 is done)
-- **Current task:** T-016 (pnpm lockfile), in review; next T-020 (part 1 built locally at `7278cf3`, no PR yet), T-019, T-032. Session 2: T-021b
+- **Current task:** T-016 (pnpm lockfile), in review; next T-020 (part 1 built locally at `6430c1c`, no PR yet), T-019, T-032. Session 2: T-021b
 - **Scanner launch target:** Tuesday, December 15, 2026 (ADR-013, moved by ADR-024)
 - **On track?** Sreeram moved launch to Dec 15 on 2026-11-30 (ADR-017's fallback, ADR-024): full scope, no quality cuts, checkpoint Dec 14.
 
