@@ -4,26 +4,38 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
 
 ## Resume here
 
-- **Last updated:** 2026-12-07.
-- **Start next session with:** `git status` first, then `/status`. Reconcile any uncommitted work before `/next` (Sreeram, 2026-11-23).
-- **Branches and worktrees:** `main` at `df0bdf4`. `../neukee-wt/t-016` (`t-016-pnpm-lockfile`, PR #37, head `790a0fb`, waits for Sreeram's size waiver), `../neukee-wt/docs-sync` on `docs-sync/2026-12-06-b` (PR #39), `../neukee-wt/claude-skills` (`chore/claude-skills-2026-12-06`, PR #40, waits for Sreeram), `../neukee-wt/t-020` (`t-020-native-addons`, stacked on `t-016-pnpm-lockfile`, head `6430c1c`, no PR yet: see Exact next step), `../neukee-wt/t-050-prep` (`t-050-answer-key`, commit `7104d32`: the chat's answer key verified row by row against the 17 PRs, base commits pinned; Sonnet review running). `../neukee-wt/t-021b` (`t-021b-killable-parse`, PR #45, head `5bece97`) is session 2's; its four-line check says "security model: yes", so it waits for Sreeram. `../neukee-wt/ci-timeouts` went with PR #41's merge. Dependabot PRs #42 (`actions/setup-node` 7.2.0), #43 (dev-tools group, 4 updates) and #44 (`oxc-parser` 0.161.0) are open and untouched.
-- **Last finished:** PR #41 (`df0bdf4`, `timeout-minutes` on every CI job: verify 15, quality 10, preview 10, scorecard 10, nightly 120; Sonnet PASS at `784be42`; CodeRabbit skipped: rate limit) and T-033d (PR #38, `146a95e`, merged 2026-12-06 under Sreeram's rule for a rate-limited CodeRabbit: CodeRabbit skipped: rate limit; Sonnet PASS at `6ec012b`, 7 CI checks green; the no-path scan now runs in a child process, so Stryker's workers don't call `process.chdir`) and the docs-sync PR #36 (`5692593`: ADR-027, T-021 done, T-021b in progress) and PR #35 (`3719b11`, T-021's crash payloads as fixtures in `fixtures/repos/parser-crash/`: ten files, each checked in a child process; Sonnet reviews: CHANGES REQUIRED (a payload filed under the wrong guard comment), PASS at `ad0ccb1`; CodeQL coped with them) and T-021 (session 2, PR #34, `9c1e8e1`, merged 2026-12-06 with Sreeram's confirmation of the `oxc-parser` bump; Dependabot #28 closed; ADR-027 records that `scan()` doesn't parse until T-021b) and, before it, T-015b (PR #33, `ce9e949`: known lockfiles read up to 16 MiB, an oversized `package.json` warns, and the size is checked after the containment checks; Opus reviews: PASS, PASS, CHANGES REQUIRED (a swapped parent could turn an outside file's size into a false warning), PASS at `b099b72`) and the docs-sync PR #32 (`4c68b6d`: ADR-024, ADR-025, ADR-026, `CLAUDE.md` Dec 15 and the merge-from-the-main-checkout rule). Before them: T-015c (PR #31), T-033c, T-005d, T-015. MVP: 21 of 35 launch tasks done (60%; counted by `Status: done` over Phases 0 to 4, T-027 and T-052 excluded).
-- **In progress:** session 1: T-016 (the pnpm-lock.yaml reader, `readPnpmLockfile`; foundational, Opus; a strict line reader for the lines pnpm writes, no `yaml` dependency, ADR-029). Opus: CHANGES REQUIRED at `8adf021`, `fcd857b` and `1f2f006`; the first two were fixed, the third left only the size (about 415 source lines against 300; Sreeram's waiver) and three missing tests, added in `790a0fb` (head, 125 tests, worst of 68 hostile shapes 2.6 s and 639 MB). Session 1, second task: T-020 part 1 (`native/install-script` from the lockfile flag, the `noInstallScriptFlag` diagnostic, reader diagnostics in the report; 12 new tests; `pnpm verify` green; Sonnet PASS at `6430c1c` after two rounds, 1585 tests; the pnpm second signal is not built; ADR-032 is to be written with its PR). Session 2: T-021b is PR #45 (head `5bece97`; CI green on all four verify legs; Opus CHANGES REQUIRED three times; the first two were fixed, and the third, on `5bece97`, asks for a code fix (`spawnSync` can throw, so `scan()` can throw), a "ready" handshake so an environment problem isn't blamed on files, tests for `cwd` and `process.execPath`, a watchdog that fails closed, and an ARCHITECTURE §7 bullet; session 2 has the list, and I have Opus re-check the next head; Sonnet PASS at `5bece97`).
-- **Exact next step:** when Sreeram waives T-016's size, have Opus confirm `790a0fb` and merge #37. Merge #39 (this docs PR) after a Sonnet PASS for its head. #40 (`.claude/`) waits for Sreeram to read the diff and say merge. #45 (T-021b) fails the four-line check on the security model, so Sreeram decides; five items are for him: the size waiver at the current figure (about 426 changed source lines: 418 added, 8 deleted, 388 of them under `packages/scanner/src`), the total time budget (a 700 KB `<!--` file runs 1.9 s unstopped), `CHECK_SOURCE_FILES` (the always-true Dec 10 switch), the 1 MB `<!--` file stopped at 2 s, and `checkSyntax` still parsing in the caller's process (remove it before the first npm publish). Then T-020 (the diagnostic for `noInstallScriptFlag`; the second pnpm signal needs the 9.x and 10.x documentation, which the fetch layer refused, and the current docs say `onlyBuiltDependencies` was removed in pnpm 11 for `allowBuilds`: Sreeram decides), T-019 (the nesting-depth check ahead of `JSON.parse` is built in T-020: `nestsDeeperThan`, limit 100) and T-032. The in-flight rule (CLAUDE.md: one building, one in review, at most two) is already full: #37 (T-016) and #45 (T-021b) are both in review. T-020 is a third. Sreeram's order of 2026-12-06 puts T-020 next, so it is built locally in its worktree (stacked on #37, head `6430c1c`, tests first) and no PR is opened for it until #37 or #45 merges; that exception is item 8 for Sreeram. One `@coderabbitai review` an hour when the allowance refills, parser PRs first (#37, #45). The T-050 validation prep started on Dec 7: the answer key is verified on `t-050-answer-key` (`7104d32`, 16 of 17 rows matched, row 17 corrected, base commits pinned); after its Sonnet review it goes in as a docs-only PR, then the real scan runs on the 17 base commits. Dec 10 is the decision point for T-022 and T-023 (ADR-026).
+- **Last updated:** 2026-12-08, 23:20 IST (session 1, `/wrap`).
+- **Start next session with:** `git status`, then `/status`. If `main` doesn't hold this section yet, read it on `docs-sync/2026-12-08`.
+- **Branches and worktrees:** `main` at `d60c10d`. Under `../neukee-wt/`:
+  - `docs-sync` on `docs-sync/2026-12-08`: this wrap. Pushed, not merged.
+  - `t-016` (`t-016-pnpm-lockfile`, PR #37, `790a0fb`).
+  - `t-021b` (`t-021b-killable-parse`, PR #45, `ff4b0d7`): session 2's.
+  - `t-011` (`t-011-dockerfile-sources`, `d60c10d`): created, nothing written.
+  - `t-020` (`t-020-native-addons`, `6430c1c`): local only, stacked on #37.
+  - `claude-skills` (PR #40).
+  - Dependabot #42 to #44 are open and untouched.
+- **Last finished:** #46 (`e7d157e`, the T-050 answer key) and #39 (`d60c10d`, the docs sync for Dec 7). MVP: 21 of 36 launch tasks done (58%; T-021c was added today).
+- **Verify on `main`:** typecheck passes and 1,435 tests pass. `pnpm lint` fails on one file that isn't in the repository, the untracked `Claude outputs/README.md`.
+- **Exact next step, in order:**
+  1. **Merge #45** (T-021b). Opus: `PASS (reviewed ff4b0d7)`, CI green, no open threads, CodeRabbit skipped the head. Sreeram approved "merge on PASS" on 2026-12-08. Tell session 2 first: `--delete-branch` removes its `t-021b` worktree. Then merge `main` into this docs branch (both change `docs/DECISIONS.md`).
+  2. **#37** (T-016): do not merge yet. It has 6 open CodeRabbit threads and now conflicts with `main` in `docs/DECISIONS.md`. Four findings reproduced on `790a0fb` as silent misses (details in REVIEW-QUEUE); they change product behavior, so Sreeram says go before they are fixed. Then failing tests first, fix, Opus re-check, resolve threads.
+  3. **T-011** (routine, Sonnet) in `t-011`: approved to start alongside the above (ADR-033).
+  4. **T-020** after #37 merges: rebase, write ADR-032, re-review, open the PR. Then **T-021c**, T-019, T-032.
 - **Standing instructions (Sreeram) not in CLAUDE.md:**
   - At the start of each task, say in one line whether it's foundational (Sreeram uses Opus) or routine (he switches to Sonnet).
   - Every catalog-entry PR summary gives the official source URL and the single sentence from it that justifies the rule.
   - Report only overall MVP progress, as launch tasks done out of the launch total (35 on 2026-12-05, T-052 excluded because it is post-launch; 28 on 2026-11-25), never step progress (replaces "every 10%").
-  - Launch is Tue Dec 15 (Sreeram, 2026-11-30): full scope, no quality cuts, the validation checkpoint is Dec 14 (ADR-024). T-024 stays in place.
+  - Dates don't drive work (Sreeram, 2026-12-08): no date-driven cuts; keep pace and keep the code manageable. Approvals are unchanged. (Dec 15 stays the recorded target, ADR-024.)
   - Claude in the chat works in parallel (Sreeram, 2026-11-27): T-050 prep (the answer-key list of 10 to 20 real repositories with merged Next 16 / Node 24 to 26 upgrades and what broke), official-source research for the remaining catalog rules, and first drafts of the launch docs. It doesn't touch `packages/` or open code PRs; its work lands in `docs/validation/` and `docs/research/` on its own branch. **Check it before use**: a catalog entry still needs the official source fetched and read here (CLAUDE.md), and a validation answer must be checked against the repository.
   - **Two Claude Code sessions (Sreeram, 2026-11-27).** Session 1 (this one) is the only one that edits `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/REVIEW-QUEUE.md` and `docs/DECISIONS.md`, and the only one that merges. Session 2 builds T-015 in its own worktree (`../neukee-wt/t-015`) and puts decisions, questions and follow-ups in its PR description under "For Sreeram"; session 1 records them. Files session 2 avoids: `packages/cli`, `catalog/`, `CLAUDE.md`, `.claude/`, `.github/`, and the root `package.json` and `pnpm-lock.yaml` except for the `fast-check` dev dependency (ADR-007).
-- **Blocked / waiting on Sreeram** (anything over 12 hours goes at the top of the message as "BLOCKED ON YOU", Sreeram 2026-12-05):
-  - Nothing over 12 hours. Waiting on his reply: (1) read the diff of PR #40 (the two `.claude/` edits he approved on 2026-12-06; the `next` rewrite was drafted again after the saved diffs were lost) and say merge; (2) the T-016 size waiver; (3) PR #45 (T-021b): security model changed, so his decision, plus the five items listed under Exact next step (size at about 426 lines, total time budget, `CHECK_SOURCE_FILES`, the 1 MB `<!--` file, `checkSyntax`); (4) T-020's second pnpm signal (the docs changed in pnpm 11); (5) the nine dev-only `pnpm audit` advisories under `@stryker-mutator/core` (REVIEW-QUEUE); (6) Dependabot #42 to #44, which bump `oxc-parser` and dev tools; (7) CLAUDE.md "Merging" still says CodeRabbit must have reviewed the head, while ADR-030 says it may be skipped while rate-limited: approve an edit to CLAUDE.md, or accept that the ADR overrides it; (8) T-020 is a third task in flight (see Exact next step): say whether it may stay built locally until #37 or #45 merges; (9) T-005e (REVIEW-QUEUE): the Windows `discovery-race` failure may be a real hole, a hostile repository making a Windows scan read a file outside its root (PR #45 item 14), which is worse than the skip or crash bug ADR-026 lets stay post-launch: keep it post-launch, or fix it before launch?
-  - Answered on 2026-12-06 and recorded in ADR-030: the residual races (accepted, documented), the Windows depth cap (post-launch), CI `timeout-minutes` (approved, #41), the `pnpm audit` rule (runtime advisories are fixed before launch), the pnpm second signal, merging while CodeRabbit is rate-limited.
-- **Sreeram's own tasks, not blockers (2026-12-05):** the browser-only kit steps (org avatar and display name, the social preview image, pins, his profile's company and bio), the `Venu2328/Venu2328` profile PR, and the NEWKEY pronunciation and trademark check before the T-053 search.
-- **Decided 2026-12-05 (Sreeram):** the #24 preview check passed on Nov 27 (173 files, exit 0). PR #32 merges and its history is accepted, no force-push (`dd73fee` is 20 lines, no secret, no large file). T-005e is post-launch unless it is a skip or crash bug. An oversized `package.json` gets a warning inside T-015b. Schedule: ADR-026.
-- **`/checkpoint`:** Sreeram runs it on Saturday, Nov 28, after the thin path (2026-11-24).
-- **Next dated checkpoint:** Dec 10, the decision point of ADR-026 as amended on 2026-12-06 (T-022 and T-023 merged, or source parsing is turned off for v0.1.0 with T-021b's toggle; T-021b merging alone does not meet it; 3 days from Dec 7). Then Dec 14, scanner runs on 10 public repos (7 days), and launch Tuesday, Dec 15 (8 days, ADR-024). 14 launch tasks remain: about 2 a day needed against about 1.2 recently, so the Dec 14 checkpoint is at risk by roughly 2 to 5 days. Options were decided on 2026-12-05 (ADR-026).
+- **Blocked / waiting on Sreeram** (anything over 12 hours goes at the top of the message as "BLOCKED ON YOU"):
+  1. #37: fix the four reproduced findings before merging? Recommended: yes. The size waiver was given at 416 lines and the fixes will add to it.
+  2. Dec 10 (ADR-026): T-022 and T-023 won't be merged by then. Does source parsing still get switched off for v0.1.0, or does that rule lapse now that dates don't drive work?
+  3. PR #40 (`.claude/`): read the diff and say merge.
+  4. T-020's second pnpm signal (pnpm 11 replaced `onlyBuiltDependencies`).
+  5. T-005e: the Windows read-outside-root test has now failed at least six times. Fix before v0.1.0?
+  6. Dependabot #42 to #44; the nine dev-only `pnpm audit` advisories; `CLAUDE.md` "Merging" against ADR-030.
+- **Next dated checkpoint:** Dec 10, ADR-026's decision point (2 days). Then Dec 14 (6 days) and Dec 15 (7 days). 15 launch tasks remain.
 
 ## Dated checkpoints
 
@@ -43,7 +55,7 @@ From `docs/BRIEF.md` §7. `/checkpoint` updates the status column.
 ## Current state
 
 - **Phase:** 1 — Detectors (the thin path T-033 is done)
-- **Current task:** T-016 (pnpm lockfile), in review; next T-020 (part 1 built locally at `6430c1c`, no PR yet), T-019, T-032. Session 2: T-021b
+- **Current task:** T-016 (#37) and T-021b (#45) in review; T-011 next to build; T-020 part 1 waits on #37
 - **Scanner launch target:** Tuesday, December 15, 2026 (ADR-013, moved by ADR-024)
 - **On track?** Sreeram moved launch to Dec 15 on 2026-11-30 (ADR-017's fallback, ADR-024): full scope, no quality cuts, checkpoint Dec 14.
 
@@ -93,6 +105,15 @@ One row per finished task. Size: S (under 1 session), M (1–2 sessions), L (3+)
 ## Daily log
 
 Sreeram's notes and each session's summary. Newest first.
+
+### 2026-12-08 · #46 and #39 merged; waivers; #37 has open findings; #45 passes
+
+- Merged #46 (T-050 answer key) and #39 (docs). Sreeram approved dismissing CodeRabbit's stale review on #39.
+- Sreeram: "We do not care about lauch dates, start workflow, pick up building pace and continue exactly where we left off and better scalable management of code."
+- Sreeram's answers (ADR-033): #37's size waived; #45 merges on an Opus PASS; up to three PRs in review for now; T-011 starts.
+- #37: Opus `PASS (reviewed 790a0fb)`, conditional on the waiver. CodeRabbit's open threads on it had not been recorded before today; four reproduced as silent misses.
+- #45: Opus `PASS (reviewed ff4b0d7)`.
+- No task changed to done, so no velocity row.
 
 ### 2026-12-07 · #38 merged; three Opus reviews of T-016; the Dec 6 decisions recorded
 

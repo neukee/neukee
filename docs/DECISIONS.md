@@ -4,6 +4,12 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ---
 
+## ADR-033 · Up to three PRs in review for now; two waivers; dates don't drive work (2026-12-08, Sreeram)
+
+- **Context:** two PRs sat in review (#37, #45), so `CLAUDE.md`'s limit of one building and one in review left nothing to start.
+- **Decision:** for now, up to three PRs may be in review while one task is built, each in its own worktree. `CLAUDE.md` is not edited. #37's size (416 changed source lines) is waived. #45 merges on an Opus PASS, accepting its size and its security-model change; a total parse-time budget becomes T-021c; the `CHECK_SOURCE_FILES` switch stays. Sreeram also said launch dates don't drive the work.
+- **Consequences:** the question for #45 gave its size as about 430 lines; the reviewer counts 463 at `ff4b0d7`. Claude reads the approval as covering that figure and has said so. Whether ADR-026's Dec 10 switch still applies is not decided here.
+
 ## ADR-030 · Decisions of 2026-12-06: accepted limits, CI timeouts, the audit rule, merging while CodeRabbit is rate-limited, pnpm signals (Sreeram)
 
 - **Context:** answers to the REVIEW-QUEUE items that waited on Sreeram, and two instructions given while the free CodeRabbit allowance was used up.

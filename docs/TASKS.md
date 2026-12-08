@@ -241,7 +241,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-016 · Lockfile: pnpm-lock.yaml
 
-- Status: in review (session 1, PR #37, branch `t-016-pnpm-lockfile`). Opus: CHANGES REQUIRED three times (8adf021, fcd857b, 1f2f006); the first two were fixed, the third left only the size and three missing tests, which `790a0fb` (head, 125 tests) adds. It needs Sreeram's size waiver, then Opus's confirmation of the head. About 415 changed source lines against the guideline of 300: a size waiver is Sreeram's to give (the shared helpers moving to `lockfile.ts` alone don't get it under).
+- Status: in review (session 1, PR #37, head `790a0fb`). Opus: `PASS (reviewed 790a0fb)`, conditional on the size waiver, which Sreeram gave on 2026-12-08 at 416 source lines (ADR-033). Not mergeable yet: 6 open CodeRabbit threads (REVIEW-QUEUE) and a conflict with `main` in `docs/DECISIONS.md`.
 - Depends on: T-015
 - Human review: no
 - Build: lockfile versions 6, 7 (if present), 9; importers for workspaces.
@@ -258,7 +258,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-020 · Native addons: install-time builds (minimal)
 
-- Status: in progress (session 1, local only: branch `t-020-native-addons` stacked on `t-016-pnpm-lockfile`, part 1 at `6430c1c`; no PR until #37 or #45 merges, because the in-flight rule is already full: item 8 for Sreeram). Part 1 passed Sonnet at `6430c1c` after two rounds (1585 tests): the npm reader refuses JSON nested over 100 levels before `JSON.parse`, `scan()` lists at most 500 native findings in all (one budget over every lockfile; each lockfile that couldn't list all of its flagged packages says how many it left out), and the catalog text says "may be". Decisions beyond the spec for its PR (ADR-032): the 500 cap, the 100-level limit, and "may be". Part 2, the second pnpm signal, waits for his decision.
+- Status: in progress (session 1, local only: branch `t-020-native-addons` stacked on `t-016-pnpm-lockfile`, part 1 at `6430c1c`; its PR opens after #37 merges). Part 1 passed Sonnet at `6430c1c` after two rounds (1585 tests): the npm reader refuses JSON nested over 100 levels before `JSON.parse`, `scan()` lists at most 500 native findings in all (one budget over every lockfile; each lockfile that couldn't list all of its flagged packages says how many it left out), and the catalog text says "may be". Decisions beyond the spec for its PR (ADR-032): the 500 cap, the 100-level limit, and "may be". Part 2, the second pnpm signal, waits for his decision.
 - Depends on: T-015, T-016
 - Human review: no
 - Build: from the lockfile's install-script flags (npm `hasInstallScript`; pnpm `requiresBuild`, which a version 6 file always records and a version 9 file records only when the file happens to flag it: its absence says nothing, ADR-029), flag each dependency that runs an install script, typically a native build. Such a package has to be rebuilt, and often updated, for a new Node major. No version table, no network lookups (ADR-013). One catalog entry with an official source explaining why native addons depend on the Node version, fetched and quoted, never from memory. The finding names the package and the lockfile line. It says the flag shows an install script, which may be a native build ("may be", not "usually": nodejs.org's addon page doesn't say how often an install script is an addon build; Sonnet's first review, 2026-12-07).
@@ -276,12 +276,20 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-021b · Parse source files in a killable process
 
-- Status: in review (session 2, PR #45, branch `t-021b-killable-parse`, head `5bece97`; ADR-028; Opus CHANGES REQUIRED three times, the last on 2026-12-07 with seven fixes for session 2 (`spawnSync` can throw, a "ready" handshake, tests for `cwd` and `process.execPath`, the parser's messages through the filter, a watchdog that fails closed, an ARCHITECTURE §7 bullet, the build race in the tests) and three items for Sreeram (the size at 426 lines, the total time budget, `CHECK_SOURCE_FILES`); its four-line check says "security model: yes", so Sreeram decides before it merges; Sreeram, 2026-12-06, ADR-026)
+- Status: in review (session 2, PR #45, head `ff4b0d7`; ADR-028). Opus: `PASS (reviewed ff4b0d7)`. Sreeram approved merging on a PASS, accepting the size and the security-model change (2026-12-08, ADR-033).
 - Depends on: T-021
 - Notes: the design points from T-021's build are in ADR-027; the crash payloads to test against are in `fixtures/repos/parser-crash/` (PR #35, merged). The PR provides a toggle for parsing source files in `scan()`: if T-022 and T-023 aren't merged by Dec 10, it is off for v0.1.0 and parsing returns with the Next.js rules (Sreeram, 2026-12-06, ADR-026). Its ADR is ADR-028; its size waiver (about 337 lines for the isolation code) was pre-approved, and the PR now exceeds it (about 426 changed source lines: 418 added, 8 deleted, 388 of them under `packages/scanner/src`; session 2 recomputes it at the final head), so Sreeram confirms it at the current figure.
 - Human review: no
 - Build: foundational (Opus), hostile input. Sreeram named the task "killable-process parsing"; the scope here is Claude's reading and session 2's T-021 notes decide the details. A parse that runs away on a hostile source file must be stoppable: run the parse in a child process that the scanner kills after a time limit (a worker thread dies with the process on a stack overflow, ADR-027), and turn a killed or crashed parse into a Diagnostic that names the file and never echoes content. The scan goes on. Measure the cost of the process and batch files if it matters; record the choice in an ADR.
 - Done when: a file that makes the parser exceed the limit is killed and reported, and the rest of the fixture scans; ordinary files parse with the same results as in T-021. It is a prerequisite of T-022 and T-023; the Dec 10 decision point in ADR-026 (as amended 2026-12-06) is whether those two are merged, and if not, source parsing is turned off for v0.1.0 with this task's toggle.
+
+### T-021c · A total time budget for parsing source files
+
+- Status: todo
+- Depends on: T-021b
+- Human review: no
+- Build: foundational (Opus), hostile input. T-021b limits each file and each batch, not the whole scan: 140,000 `<!--` lines (700 KB, under the file cap) take 1.9 s and are not stopped, and many such files add up (Sreeram, 2026-12-08: the next small task).
+- Done when: a fixture of many slow files stops at the total budget with one diagnostic that says how many files weren't checked, without echoing content; ordinary repositories are unaffected; an ADR records the figure and how it was measured.
 
 ### T-022 · Next.js 16: synchronous request APIs
 
