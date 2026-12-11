@@ -123,10 +123,12 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
     }
     if (s === "-" || s.startsWith("- ")) {
       // A list that no key owns, or that `packages` or `importers` would own: either is a file
-      // whose packages or direct dependencies would be missed without a word.
+      // whose packages or direct dependencies would be missed without a word. So is a list
+      // written to the left of the key it follows: its lines would be skipped as the list's.
       if (
         keys.length === 0 ||
-        (keys.length === 1 && (keys[0] === "packages" || keys[0] === "importers"))
+        (keys.length === 1 && (keys[0] === "packages" || keys[0] === "importers")) ||
+        (indents[indents.length - 1] ?? 0) > indent
       )
         return fail(INVALID);
       valueFrom = indent + 1;

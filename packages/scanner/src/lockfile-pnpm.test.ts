@@ -810,6 +810,14 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     ["a scoped name that is not quoted", `${head}packages:\n  @${SECRET}/a@1.0.0: {}\n`],
     ["a tab in the middle of a block value", `${head}settings: >\n  \t${SECRET}\n`],
     ["a list under packages", `${head}packages:\n  - ${SECRET}@1.0.0\n`],
+    [
+      "a list at the left edge under a package entry",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    dev: false\n- ${SECRET}\n  /b@1.0.0:\n    requiresBuild: true\n`,
+    ],
+    [
+      "a list indented less than the key it follows",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    dev: false\n - ${SECRET}\n  /b@1.0.0:\n    requiresBuild: true\n`,
+    ],
     ["a list under importers", `${head}importers:\n  - ${SECRET}\n`],
     [
       "an importer's dependency written on one line",
@@ -843,6 +851,25 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     ["a flow mapping with entries", `packages: {${SECRET}@1.0.0: {}}`],
   ])("refuses a packages section that is %s", (_, packages) => {
     expect(bad(`${head}${packages}\n`)).toMatch(/packages section that isn't a list of entries/);
+  });
+
+  it("reads a block list inside a package entry, at or past its key's indentation", () => {
+    const text = [
+      "lockfileVersion: '6.0'",
+      "packages:",
+      "  /a@1.0.0:",
+      "    os:",
+      "      - darwin",
+      "    cpu:",
+      "    - arm64",
+      "    requiresBuild: true",
+      "  /b@1.0.0: {}",
+      "",
+    ].join("\n");
+    expect(read(text).packages).toEqual([
+      pkg("a", "1.0.0", { hasInstallScript: true, line: 3 }),
+      pkg("b", "1.0.0", { line: 9 }),
+    ]);
   });
 
   it("reads an empty packages section, written inline", () => {
