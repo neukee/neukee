@@ -374,6 +374,23 @@ describe("shapes of keys and versions", () => {
     expect(read(flag(" # why")).packages[0]?.hasInstallScript).toBe(true);
   });
 
+  it("takes a tab after a colon as the separator, with a colon later in the line", () => {
+    const flag = (rest: string) =>
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    requiresBuild:${rest}\n`;
+    expect(read(flag("\ttrue # note: x")).packages[0]?.hasInstallScript).toBe(true);
+    expect(read(flag(" true # note: x")).packages[0]?.hasInstallScript).toBe(true);
+    const importer = `lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      a:\n        specifier: 1.0.0\n        version:\t1.0.0 # note: x\npackages:\n  a@1.0.0: {}\n`;
+    expect(read(importer).packages[0]?.direct).toBe(true);
+  });
+
+  it("reads a plain or single-quoted key with a backslash: pnpm writes one, and decodes nothing", () => {
+    const text =
+      "lockfileVersion: '6.0'\noverrides:\n  a\\b: 1\n  'c\\d': 2\npackages:\n  /a@1.0.0:\n    requiresBuild: true\n";
+    const result = read(text);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.packages.map((p) => [p.name, p.hasInstallScript])).toEqual([["a", true]]);
+  });
+
   it("reads a quoted '<<' key and a double-quoted value with an escape, as pnpm writes them", () => {
     const text =
       "lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    '<<': x\n    deprecated: \"Use b\\tinstead\"\n    requiresBuild: true\n";
@@ -981,6 +998,31 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
       "an importer's version with an escape",
       `${head}importers:\n  .:\n    dependencies:\n      a:\n        specifier: ${SECRET}\n        version: "1.0.\\x30"\npackages:\n  a@1.0.0: {}\n`,
     ],
+    // YAML, and so pnpm's loader, takes a tab after the colon as the separator too.
+    [
+      "a packages section written inline after a tab",
+      `lockfileVersion: '6.0'\npackages:\t{/a@1.0.0: {requiresBuild: true, x: ${SECRET}}}\n`,
+    ],
+    [
+      "a merge key after a tab",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    <<:\t{requiresBuild: true, x: ${SECRET}}\n`,
+    ],
+    [
+      "an importer's dependencies written inline after a tab",
+      `${head}importers:\n  .:\n    dependencies:\t{a: {specifier: ${SECRET}, version: 1.0.0}}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "the importers section written inline after a tab",
+      `${head}importers:\t{.: {dependencies: {a: {version: ${SECRET}}}}}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "a double-quoted alias with an escape, under the root dependencies of version 6",
+      `lockfileVersion: '6.0'\ndependencies:\n  "\\x61":\n    specifier: ${SECRET}\n    version: 1.0.0\npackages:\n  /a@1.0.0: {}\n`,
+    ],
+    [
+      "a line under a closed empty map",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0: {}\n      requiresBuild: ${SECRET}\n`,
+    ],
     [
       "a list indented less than the key it follows",
       `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    dev: false\n - ${SECRET}\n  /b@1.0.0:\n    requiresBuild: true\n`,
@@ -1076,7 +1118,7 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     [
       "an escape in a key",
       `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    "requires\\x42uild": true\n`,
-      /line 4 has a key written with a backslash escape/,
+      /line 4 has a double-quoted key with a backslash/,
     ],
     [
       "an escape in an importer's version",
