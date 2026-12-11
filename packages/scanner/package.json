@@ -30,7 +30,7 @@
   },
   "dependencies": {
     "@neukee/core": "workspace:*",
-    "oxc-parser": "^0.160.0",
+    "oxc-parser": "^0.161.0",
     "semver": "^7.8.6"
   },
   "devDependencies": {
