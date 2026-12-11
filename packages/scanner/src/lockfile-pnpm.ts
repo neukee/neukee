@@ -118,7 +118,6 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       expectColon = undefined;
       s = s.slice(1).trimStart();
       const rest = inlineValue(s).kind;
-      if (rest === "invalid") return fail(INVALID);
       if (rest === "empty-map") closedMap = indent;
       if (rest === "none" || rest === "empty-map") continue; // nothing, a comment or `{}`
       indent += 2;
