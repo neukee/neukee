@@ -152,11 +152,18 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       valueFrom = indent + 1;
       continue;
     }
-    let parsed: { key: string; inline: Inline } | undefined;
+    let parsed: KeyLine | undefined;
     if (s.startsWith("? ")) {
       // pnpm writes a key of more than 1024 characters as `? key`, its value on the lines after.
       const long = inlineValue(s.slice(1));
-      parsed = long.kind === "scalar" ? { key: long.text, inline: { kind: "none" } } : undefined;
+      parsed =
+        long.kind === "scalar"
+          ? {
+              key: long.text,
+              inline: { kind: "none" },
+              escaped: s.slice(1).trimStart().startsWith('"') && long.text.includes("\\"),
+            }
+          : undefined;
       expectColon = indent;
     } else {
       parsed = readKeyLine(s);
@@ -165,7 +172,7 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
     if (parsed === undefined) return invalid(`line ${lineNumber} isn't \`key:\` or \`key: value\``);
     if (parsed.inline.kind === "invalid") {
       return invalid(
-        `line ${lineNumber} has a quote that never closes, text after a quote, or an anchor, alias or tag`,
+        `line ${lineNumber} has a quote that never closes, text after a quote, or an anchor, alias, tag or merge key`,
       );
     }
 
@@ -179,6 +186,12 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
     const { key, inline } = parsed;
     const depth = keys.length + 1;
     const top = keys[0];
+    // pnpm's loader decodes the escapes of a double-quoted key, so `"requires\x42uild"` is a key it
+    // reads and the scanner would not. pnpm writes no such key; a package entry's key is the
+    // exception: it is already counted as unread, with a warning.
+    if (parsed.escaped && !(depth === 2 && top === "packages")) {
+      return invalid(`line ${lineNumber} has a key written with a backslash escape`);
+    }
 
     if (depth === 1 && key === "lockfileVersion") {
       versionText = inline.kind === "scalar" ? inline.text : undefined;
@@ -222,9 +235,9 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
         // read as transitive.
         if (depth === at + 2 && inline.kind !== "none") oneLineAt ||= lineNumber;
         if (depth === at + 3 && key === "version") {
-          // A version that isn't one scalar on its line (a block scalar, a flow value) can't be
-          // read, and the dependency would come out transitive.
-          if (inline.kind !== "scalar") oneLineAt ||= lineNumber;
+          // A version that isn't one scalar on its line (a block scalar, a flow value), or that has
+          // an escape pnpm would decode, can't be read: the dependency would come out transitive.
+          if (inline.kind !== "scalar" || inline.text.includes("\\")) oneLineAt ||= lineNumber;
           else if (alias !== undefined) declared.push({ alias, version: inline.text });
         }
       }
@@ -255,7 +268,7 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
   }
   if (oneLineAt > 0) {
     return invalid(
-      `line ${oneLineAt} writes a project or its dependencies on one line, or a version that isn't a single value`,
+      `line ${oneLineAt} writes a project or its dependencies on one line, or a version the scanner can't read`,
     );
   }
   const signal: Pick<LockfileRead, "noInstallScriptFlag"> =
@@ -307,22 +320,37 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
   return { packages: sorted, diagnostics, ...signal };
 }
 
+interface KeyLine {
+  key: string;
+  inline: Inline;
+  /** A double-quoted key with a backslash: raw text, where pnpm's loader decodes it. */
+  escaped: boolean;
+}
+
 /** A line's key and what follows its colon; undefined if the line isn't `key:` or `key: value`. */
-function readKeyLine(s: string): { key: string; inline: Inline } | undefined {
+function readKeyLine(s: string): KeyLine | undefined {
   const first = s.charAt(0);
   if (first === "'" || first === '"') {
     const quoted = readQuoted(s);
     if (quoted === undefined) return undefined;
     const after = s.slice(quoted.end);
     if (!after.startsWith(":") || (after.length > 1 && after.charAt(1) !== " ")) return undefined;
-    return { key: quoted.value, inline: inlineValue(after.slice(1)) };
+    return {
+      key: quoted.value,
+      inline: inlineValue(after.slice(1)),
+      escaped: first === '"' && quoted.value.includes("\\"),
+    };
   }
   // Characters that start something other than a plain key: flow collections, anchors, aliases,
   // tags, block scalars, directives and reserved indicators.
   if (NOT_A_KEY.includes(first)) return undefined;
   for (let colon = s.indexOf(":", 1); colon !== -1; colon = s.indexOf(":", colon + 1)) {
     if (colon + 1 === s.length || s.charAt(colon + 1) === " ") {
-      return { key: s.slice(0, colon).trimEnd(), inline: inlineValue(s.slice(colon + 1)) };
+      const key = s.slice(0, colon).trimEnd();
+      // pnpm's loader merges a plain `<<` key's value into the map, which would hide what it holds;
+      // pnpm writes the key quoted. A merge key is refused like an alias.
+      const inline: Inline = key === "<<" ? { kind: "invalid" } : inlineValue(s.slice(colon + 1));
+      return { key, inline, escaped: false };
     }
   }
   return undefined;
@@ -342,7 +370,7 @@ function inlineValue(after: string): Inline {
   // that does is quoted). Its own YAML loader would resolve them, so skipping the value as
   // "something else" would miss a version or an install script.
   if (first === "&" || first === "*" || first === "!") return { kind: "invalid" };
-  const hash = s.indexOf(" #");
+  const hash = s.search(/[ \t]#/);
   const body = (hash === -1 ? s : s.slice(0, hash)).trimEnd();
   if (body === "{}") return { kind: "empty-map" };
   if (NOT_A_KEY.includes(first)) return { kind: "other" };
@@ -351,8 +379,8 @@ function inlineValue(after: string): Inline {
 
 /**
  * A quoted scalar at the start of `s`: its value and where it ends. Escapes in a double-quoted one
- * aren't decoded: a backslash is no part of a package name or version, so the raw text is refused
- * where it matters.
+ * aren't decoded. A backslash is no part of a package name or version, and a key or importer
+ * version that has one is refused where it matters (see `escaped`).
  */
 function readQuoted(s: string): { value: string; end: number } | undefined {
   if (s.charAt(0) === "'") {

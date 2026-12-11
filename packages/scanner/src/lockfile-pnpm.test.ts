@@ -362,11 +362,24 @@ describe("shapes of keys and versions", () => {
     expect(read(slash).diagnostics).toEqual([unreadEntries(1)]);
   });
 
-  it("takes a hash as a comment only after a space", () => {
+  it("takes a hash as a comment after a space or a tab, not glued to the value", () => {
     const text = (version: string) =>
       `lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      a:\n        specifier: 1.0.0\n        version: ${version}\npackages:\n  a@1.0.0: {}\n`;
     expect(read(text("1.0.0 # why")).packages[0]?.direct).toBe(true);
+    expect(read(text("1.0.0\t# why")).packages[0]?.direct).toBe(true);
     expect(read(text("1.0.0#why")).packages[0]?.direct).toBe(false);
+    const flag = (comment: string) =>
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    requiresBuild: true${comment}\n`;
+    expect(read(flag("\t# why")).packages[0]?.hasInstallScript).toBe(true);
+    expect(read(flag(" # why")).packages[0]?.hasInstallScript).toBe(true);
+  });
+
+  it("reads a quoted '<<' key and a double-quoted value with an escape, as pnpm writes them", () => {
+    const text =
+      "lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    '<<': x\n    deprecated: \"Use b\\tinstead\"\n    requiresBuild: true\n";
+    const result = read(text);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.packages.map((p) => [p.name, p.hasInstallScript])).toEqual([["a", true]]);
   });
 
   it("reads a line of only spaces and a tab as blank", () => {
@@ -909,6 +922,65 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
       "a merge key in an importer's project",
       `${head}importers:\n  .:\n    <<: *${SECRET}\npackages:\n  a@1.0.0: {}\n`,
     ],
+    // pnpm's loader merges these keys, so a value they bring in would be missed.
+    [
+      "a merge key with a flow map, in a package entry",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    <<: {requiresBuild: true, x: ${SECRET}}\n`,
+    ],
+    [
+      "a merge key with a block map, in a package entry",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    <<:\n      requiresBuild: true\n      x: ${SECRET}\n`,
+    ],
+    [
+      "a merge key with a flow map, in an importer's project",
+      `${head}importers:\n  .:\n    <<: {dependencies: {a: {specifier: ${SECRET}, version: 1.0.0}}}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "a merge key with a block map, in an importer's dependency",
+      `${head}importers:\n  .:\n    dependencies:\n      a:\n        <<:\n          version: 1.0.0\n          specifier: ${SECRET}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "a merge key under an importer's dependencies",
+      `${head}importers:\n  .:\n    dependencies:\n      <<:\n        a:\n          version: 1.0.0\n          specifier: ${SECRET}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "a merge key at the root of version 6",
+      `lockfileVersion: '6.0'\n<<: {dependencies: {a: {specifier: ${SECRET}, version: 1.0.0}}}\npackages:\n  /a@1.0.0: {}\n`,
+    ],
+    [
+      "a merge key of an anchor kept inside a flow value",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    x: [&${SECRET} {requiresBuild: true}]\n    <<: [*${SECRET}]\n`,
+    ],
+    // pnpm's loader decodes the escapes of a double-quoted key; the reader doesn't.
+    [
+      "a double-quoted requiresBuild with an escape",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    "requires\\x42uild": true\n    x: ${SECRET}\n`,
+    ],
+    [
+      "a double-quoted version key with an escape",
+      `${head}importers:\n  .:\n    dependencies:\n      a:\n        specifier: ${SECRET}\n        "versio\\x6e": 1.0.0\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "a double-quoted dependencies key with an escape",
+      `${head}importers:\n  .:\n    "dependencie\\x73":\n      a:\n        specifier: ${SECRET}\n        version: 1.0.0\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "a double-quoted importers key with an escape",
+      `${head}"importer\\x73":\n  .:\n    dependencies:\n      a:\n        specifier: ${SECRET}\n        version: 1.0.0\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "a double-quoted packages key with an escape",
+      `${head}"package\\x73":\n  a@1.0.0:\n    x: ${SECRET}\n`,
+    ],
+    [
+      "a double-quoted dependency name with an escape",
+      `${head}importers:\n  .:\n    dependencies:\n      "\\x61":\n        specifier: ${SECRET}\n        version: 1.0.0\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    ["an explicit key with an escape", `${head}? "packag\\x65s"\n: ${SECRET}: 1\n`],
+    [
+      "an importer's version with an escape",
+      `${head}importers:\n  .:\n    dependencies:\n      a:\n        specifier: ${SECRET}\n        version: "1.0.\\x30"\npackages:\n  a@1.0.0: {}\n`,
+    ],
     [
       "a list indented less than the key it follows",
       `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    dev: false\n - ${SECRET}\n  /b@1.0.0:\n    requiresBuild: true\n`,
@@ -989,12 +1061,27 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     [
       "an unclosed quote",
       `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    requiresBuild: '${SECRET}\n`,
-      /line 4 has a quote that never closes, text after a quote, or an anchor, alias or tag/,
+      /line 4 has a quote that never closes, text after a quote, or an anchor, alias, tag or merge key/,
     ],
     [
       "an alias",
       `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    requiresBuild: *${SECRET}\n`,
-      /line 4 has a quote that never closes, text after a quote, or an anchor, alias or tag/,
+      /line 4 has a quote that never closes, text after a quote, or an anchor, alias, tag or merge key/,
+    ],
+    [
+      "a merge key",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    <<: {requiresBuild: true, x: ${SECRET}}\n`,
+      /line 4 has a quote that never closes, text after a quote, or an anchor, alias, tag or merge key/,
+    ],
+    [
+      "an escape in a key",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    "requires\\x42uild": true\n`,
+      /line 4 has a key written with a backslash escape/,
+    ],
+    [
+      "an escape in an importer's version",
+      `${head}importers:\n  .:\n    dependencies:\n      a:\n        version: "1.0.\\x30"\npackages:\n  a@1.0.0: {}\n`,
+      /line 6 writes a project or its dependencies on one line, or a version the scanner can't read/,
     ],
     [
       "a line that is no key",
@@ -1004,7 +1091,7 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     [
       "a project written on one line",
       `${head}importers:\n  .: {dependencies: {a: {version: ${SECRET}}}}\npackages:\n  a@1.0.0: {}\n`,
-      /line 3 writes a project or its dependencies on one line, or a version that isn't a single value/,
+      /line 3 writes a project or its dependencies on one line, or a version the scanner can't read/,
     ],
     [
       "a file cut short in the environment document",
