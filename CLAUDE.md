@@ -43,6 +43,7 @@ Working name **Neukee** (trademark check pending; rename in T-053). A local-firs
   - the reviewer's **PASS** verdict is quoted in the PR with the SHA it reviewed, and that SHA is the PR's head. A CHANGES REQUIRED verdict blocks the merge until a new review of the head passes. If any commit lands after a PASS, re-run the reviewer on just those commits (Opus only when they change product code on a foundational task or matching logic; Sonnet for merges from main, docs, comments and test-only commits) and quote the new verdict with the new head SHA;
   - the four-line check shows no core type or schema change, no new dependency, and no CI, workflow, permission or security-model change.
     Squash-merge with the PR title in Conventional Commits form. Anything else needs Sreeram's approval, which he may give in advance for a specific PR, with conditions.
+- **Exception (ADR-030, ADR-034):** when CodeRabbit's free allowance is used up, a PR that isn't a parser PR (#45, #37, T-022, T-023) and meets every other condition merges without waiting for it; the PR says "CodeRabbit skipped: rate limit". Parser PRs always wait.
 - **A PR that changes only Markdown docs or code comments** (including the daily docs-sync PR) merges under these rules without asking.
 - **Changes to `CLAUDE.md` or anything under `.claude/`** (agents, skills, hooks, settings) always need Sreeram's explicit approval, even in a docs-only or docs-sync PR.
 - **At most two tasks in flight:** one building and one in review, in separate worktrees. Never two building at once.
