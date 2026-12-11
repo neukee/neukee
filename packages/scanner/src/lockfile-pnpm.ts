@@ -189,6 +189,17 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       const at = top === "importers" ? 2 : 0;
       const field = keys[at];
       const alias = keys[at + 1];
+      // pnpm writes `importers`, each project and each dependency field as a block (`{}` when
+      // empty). One written inline would have its dependencies read as transitive.
+      const written = inline.kind === "none" || inline.kind === "empty-map";
+      if (
+        !written &&
+        ((depth === 1 && key === "importers") ||
+          (top === "importers" && depth === 2) ||
+          (depth === at + 1 && DECLARATIONS.includes(key)))
+      ) {
+        oneLineDependency = true;
+      }
       if (field !== undefined && DECLARATIONS.includes(field)) {
         // pnpm 6 and 9 write each dependency as a block; one on a line (pnpm 7 does) would be
         // read as transitive.

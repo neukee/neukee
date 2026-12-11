@@ -800,7 +800,7 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     ["a complex key that is a map", `${head}? {}\n: ${SECRET}: 1\n`],
     [
       "an importer's dependency written as an empty map",
-      `${head}importers:\n  .:\n    dependencies:\n      a: {}\npackages:\n  a@1.0.0: {}\n  ${SECRET}\n`,
+      `${head}importers:\n  .:\n    dependencies:\n      a: {}\npackages:\n  a@1.0.0: {}\n  '${SECRET}@1.0.0': {}\n`,
     ],
     ["a second document after the first line", `${head}---\nx: 1\n---\n${SECRET}: 1\n`],
     ["a complex key whose value is indented less", `${head}packages:\n  ? ${SECRET}\n: x: 1\n`],
@@ -852,6 +852,26 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     [
       "a list as the value of a package entry",
       `${head}packages:\n  a@1.0.0:\n  - version: ${SECRET}\n    requiresBuild: true\n`,
+    ],
+    [
+      "an importer's project written on one line",
+      `${head}importers:\n  .: {dependencies: {a: {specifier: 1.0.0, version: ${SECRET}}}}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "an importer's dependencies written on one line",
+      `${head}importers:\n  .:\n    dependencies: {a: {specifier: 1.0.0, version: ${SECRET}}}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "the importers section written on one line",
+      `${head}importers: {.: {dependencies: {a: {version: ${SECRET}}}}}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "an importer's project that is only a word",
+      `${head}importers:\n  .: ${SECRET}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "a root project's dependencies of version 6 written on one line",
+      `lockfileVersion: '6.0'\ndependencies: {a: {specifier: 1.0.0, version: ${SECRET}}}\npackages:\n  /a@1.0.0: {}\n`,
     ],
     [
       "a list indented less than the key it follows",
@@ -909,6 +929,29 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
       pkg("a", "1.0.0", { hasInstallScript: true, line: 3 }),
       pkg("b", "1.0.0", { line: 9 }),
     ]);
+  });
+
+  it("reads an importer or a field with nothing in it, written as {}", () => {
+    const text = ["lockfileVersion: '9.0'", "importers: {}", "packages:", "  a@1.0.0: {}", ""].join(
+      "\n",
+    );
+    expect(read(text).packages).toEqual([pkg("a", "1.0.0", { line: 4 })]);
+    const nested = [
+      "lockfileVersion: '9.0'",
+      "importers:",
+      "  .: {}",
+      "  web:",
+      "    dependencies: {}",
+      "    devDependencies:",
+      "      a:",
+      "        specifier: 1.0.0",
+      "        version: 1.0.0",
+      "packages:",
+      "  a@1.0.0: {}",
+      "",
+    ].join("\n");
+    expect(read(nested).packages).toEqual([pkg("a", "1.0.0", { direct: true, line: 11 })]);
+    expect(read(nested).diagnostics).toEqual([]);
   });
 
   it("reads an empty packages section, written inline", () => {
