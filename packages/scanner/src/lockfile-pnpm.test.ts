@@ -609,21 +609,30 @@ describe("what pnpm writes that a first reader missed or refused", () => {
     expect(read(text).diagnostics).toEqual([]);
   });
 
-  it("reads the lines under an explicit key with an empty map as part of the value, not as entries", () => {
-    const text = [
+  it("refuses a line under a closed empty map instead of skipping it as the map's value", () => {
+    // `{}` closes on its own line, so a deeper line can't belong to it (YAML calls it an error).
+    // Skipping it hid a `requiresBuild` or a package without a word (CodeRabbit, PR #37).
+    const explicit = [
       "lockfileVersion: '6.0'",
       "packages:",
       "  ? /a@1.0.0",
       "  : {}",
       "      requiresBuild: true",
-      "  /b@1.0.0: {}",
+      "",
+    ];
+    const plain = [
+      "lockfileVersion: '6.0'",
+      "packages:",
+      "  /a@1.0.0: {}",
       "      requiresBuild: true",
       "",
-    ].join("\n");
-    expect(read(text).packages).toEqual([
-      pkg("a", "1.0.0", { line: 3 }),
-      pkg("b", "1.0.0", { line: 6 }),
-    ]);
+    ];
+    for (const lines of [explicit, plain]) {
+      const result = read(lines.join("\n"));
+      expect(result.packages).toEqual([]);
+      expect(result.diagnostics).toHaveLength(1);
+      expect(result.diagnostics[0]?.message).toMatch(/isn't in the form pnpm writes/);
+    }
   });
 
   it("ends the environment document at a line that is exactly three dashes", () => {

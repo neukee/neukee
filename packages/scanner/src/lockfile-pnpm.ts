@@ -78,6 +78,7 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
   // folded string, the fields of a `- ` item), not to the structure.
   let valueFrom = Number.POSITIVE_INFINITY;
   let expectColon: number | undefined; // the indentation of a `? key` line that awaits its `: value`
+  let closedMap: number | undefined; // the indentation of a line that ended in `{}`: nothing may nest under it
   let skipping = false; // inside the environment document pnpm 11 may write first
 
   let lineNumber = 0;
@@ -104,6 +105,10 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
     let s = line.slice(indent);
     if (s.charCodeAt(0) === 9 && s.trim() !== "") return fail(INVALID); // a tab can't indent
     if (s.trim() === "" || s.charCodeAt(0) === 35) continue; // blank, or a comment
+    // `{}` closes on its own line, so a deeper line can't belong to it. Skipping it as the map's
+    // value would hide a package or a `requiresBuild` without a word.
+    if (closedMap !== undefined && indent > closedMap) return fail(INVALID);
+    closedMap = undefined;
     if (indent >= valueFrom) continue;
     valueFrom = Number.POSITIVE_INFINITY;
     if (expectColon !== undefined) {
@@ -112,7 +117,7 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       expectColon = undefined;
       s = s.slice(1).trimStart();
       const rest = inlineValue(s).kind;
-      if (rest === "empty-map") valueFrom = indent + 1; // deeper lines belong to the `{}`, as after `key: {}`
+      if (rest === "empty-map") closedMap = indent;
       if (rest === "none" || rest === "empty-map") continue; // nothing, a comment or `{}`
       indent += 2;
     }
@@ -187,6 +192,8 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
     if (inline.kind === "none") {
       keys.push(key);
       indents.push(indent);
+    } else if (inline.kind === "empty-map") {
+      closedMap = indent;
     } else {
       valueFrom = indent + 1;
     }
