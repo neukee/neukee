@@ -995,6 +995,10 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     ],
     ["an explicit key with an escape", `${head}? "packag\\x65s"\n: ${SECRET}: 1\n`],
     [
+      "an explicit key with an escape after two spaces",
+      `${head}importers:\n  .:\n    ?  "dependencie\\x73"\n    :\n      a:\n        specifier: ${SECRET}\n        version: 1.0.0\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
       "an importer's version with an escape",
       `${head}importers:\n  .:\n    dependencies:\n      a:\n        specifier: ${SECRET}\n        version: "1.0.\\x30"\npackages:\n  a@1.0.0: {}\n`,
     ],
