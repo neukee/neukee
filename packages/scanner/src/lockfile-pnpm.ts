@@ -40,8 +40,8 @@ type Inline =
   | { kind: "none" }
   | { kind: "empty-map" }
   | { kind: "scalar"; text: string; quoted: boolean }
-  | { kind: "other" } // a flow collection, a block scalar, an anchor, a tag, an alias
-  | { kind: "invalid" }; // a quote that never closes, or text after the closing quote
+  | { kind: "other" } // a flow collection or a block scalar
+  | { kind: "invalid" }; // a quote that never closes, text after one, an anchor, an alias or a tag
 
 interface Entry {
   key: string;
@@ -203,8 +203,11 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
         // pnpm 6 and 9 write each dependency as a block; one on a line (pnpm 7 does) would be
         // read as transitive.
         if (depth === at + 2 && inline.kind !== "none") oneLineDependency = true;
-        if (depth === at + 3 && key === "version" && inline.kind === "scalar") {
-          if (alias !== undefined) declared.push({ alias, version: inline.text });
+        if (depth === at + 3 && key === "version") {
+          // A version that isn't one scalar on its line (a block scalar, a flow value) can't be
+          // read, and the dependency would come out transitive.
+          if (inline.kind !== "scalar") oneLineDependency = true;
+          else if (alias !== undefined) declared.push({ alias, version: inline.text });
         }
       }
     }
@@ -311,6 +314,10 @@ function inlineValue(after: string): Inline {
     if (quoted === undefined || !(rest === "" || rest.startsWith("#"))) return { kind: "invalid" };
     return { kind: "scalar", text: quoted.value, quoted: true };
   }
+  // pnpm writes no anchors, aliases or tags, and a plain scalar can't start with one (a string
+  // that does is quoted). Its own YAML loader would resolve them, so skipping the value as
+  // "something else" would miss a version or an install script.
+  if (first === "&" || first === "*" || first === "!") return { kind: "invalid" };
   const hash = s.indexOf(" #");
   const body = (hash === -1 ? s : s.slice(0, hash)).trimEnd();
   if (body === "{}") return { kind: "empty-map" };

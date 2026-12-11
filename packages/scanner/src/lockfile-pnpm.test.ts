@@ -878,6 +878,38 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
       `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    os:\n    - darwin\n- ${SECRET}\n  /b@1.0.0:\n    requiresBuild: true\n`,
     ],
     [
+      "an alias as an importer's version",
+      `${head}importers:\n  .:\n    dependencies:\n      a:\n        specifier: 1.0.0\n        version: *${SECRET}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "an anchor on an importer's version",
+      `${head}importers:\n  .:\n    dependencies:\n      a:\n        specifier: 1.0.0\n        version: &${SECRET} 1.0.0\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "a tag on an importer's version",
+      `${head}importers:\n  .:\n    dependencies:\n      a:\n        specifier: 1.0.0\n        version: !!str ${SECRET}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "a block scalar as an importer's version",
+      `${head}importers:\n  .:\n    dependencies:\n      a:\n        specifier: 1.0.0\n        version: >-\n          ${SECRET}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "a tag on requiresBuild",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    requiresBuild: !!bool ${SECRET}\n`,
+    ],
+    [
+      "an anchor on requiresBuild",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    requiresBuild: &${SECRET} true\n`,
+    ],
+    [
+      "a merge key in a package entry",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    <<: *${SECRET}\n`,
+    ],
+    [
+      "a merge key in an importer's project",
+      `${head}importers:\n  .:\n    <<: *${SECRET}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
       "a list indented less than the key it follows",
       `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    dev: false\n - ${SECRET}\n  /b@1.0.0:\n    requiresBuild: true\n`,
     ],
@@ -1040,7 +1072,7 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     expect(result.packages).toHaveLength(20_000);
   });
 
-  it("never expands an anchor or an alias: they are not read at all", () => {
+  it("never expands an anchor or an alias: a file that uses them is refused, quickly", () => {
     const lines = [
       "lockfileVersion: '9.0'",
       'x0: &x0 ["lol", "lol", "lol", "lol", "lol", "lol", "lol", "lol", "lol"]',
@@ -1053,6 +1085,8 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     const started = Date.now();
     const result = read(lines.join("\n"));
     expect(Date.now() - started).toBeLessThan(2000);
-    expect(result.packages.map((p) => p.name)).toEqual(["a"]);
+    expect(result.packages).toEqual([]);
+    expect(result.diagnostics).toHaveLength(1);
+    expect(result.diagnostics[0]?.message).toMatch(/isn't in the form pnpm writes/);
   });
 });
