@@ -40,7 +40,8 @@ type Inline =
   | { kind: "none" }
   | { kind: "empty-map" }
   | { kind: "scalar"; text: string; quoted: boolean }
-  | { kind: "other" }; // a flow collection, a block scalar, an anchor, a tag, an alias
+  | { kind: "other" } // a flow collection, a block scalar, an anchor, a tag, an alias
+  | { kind: "invalid" }; // a quote that never closes, or text after the closing quote
 
 interface Entry {
   key: string;
@@ -117,6 +118,7 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       expectColon = undefined;
       s = s.slice(1).trimStart();
       const rest = inlineValue(s).kind;
+      if (rest === "invalid") return fail(INVALID);
       if (rest === "empty-map") closedMap = indent;
       if (rest === "none" || rest === "empty-map") continue; // nothing, a comment or `{}`
       indent += 2;
@@ -143,7 +145,8 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
     } else {
       parsed = readKeyLine(s);
     }
-    if (parsed === undefined) return fail(INVALID);
+    // A value read as "no flag" because its quote never closed would hide an install script.
+    if (parsed === undefined || parsed.inline.kind === "invalid") return fail(INVALID);
 
     while (indents.length > 0 && (indents[indents.length - 1] ?? 0) >= indent) {
       indents.pop();
@@ -290,7 +293,7 @@ function inlineValue(after: string): Inline {
   if (first === "'" || first === '"') {
     const quoted = readQuoted(s);
     const rest = quoted === undefined ? "x" : s.slice(quoted.end).trim();
-    if (quoted === undefined || !(rest === "" || rest.startsWith("#"))) return { kind: "other" };
+    if (quoted === undefined || !(rest === "" || rest.startsWith("#"))) return { kind: "invalid" };
     return { kind: "scalar", text: quoted.value, quoted: true };
   }
   const hash = s.indexOf(" #");

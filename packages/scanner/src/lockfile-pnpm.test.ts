@@ -727,7 +727,7 @@ describe("what pnpm writes that a first reader missed or refused", () => {
     ]);
   });
 
-  it("does not count a version that has text after its closing quote", () => {
+  it("refuses a version that has text after its closing quote, instead of reading it as transitive", () => {
     const text = [
       line9,
       "importers:",
@@ -740,7 +740,10 @@ describe("what pnpm writes that a first reader missed or refused", () => {
       "  a@1.0.0: {}",
       "",
     ].join("\n");
-    expect(read(text).packages.map((p) => `${p.name} ${p.direct}`)).toEqual(["a false"]);
+    const result = read(text);
+    expect(result.packages).toEqual([]);
+    expect(result.diagnostics).toHaveLength(1);
+    expect(result.diagnostics[0]?.message).toMatch(/isn't in the form pnpm writes/);
   });
 
   it("reads requiresBuild only one level below its entry", () => {
@@ -813,6 +816,30 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     [
       "a list at the left edge under a package entry",
       `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    dev: false\n- ${SECRET}\n  /b@1.0.0:\n    requiresBuild: true\n`,
+    ],
+    [
+      "a single quote that never closes, on requiresBuild",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    requiresBuild: '${SECRET}\n`,
+    ],
+    [
+      "a double quote that never closes, on requiresBuild",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    requiresBuild: "${SECRET}\n`,
+    ],
+    [
+      "text after the closing quote of a value",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    requiresBuild: 'true' ${SECRET}\n`,
+    ],
+    [
+      "a quote that never closes before a requiresBuild line",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    resolution: '${SECRET}\n    requiresBuild: true\n`,
+    ],
+    [
+      "a quote that never closes in an importer's version",
+      `${head}importers:\n  .:\n    dependencies:\n      a:\n        version: '${SECRET}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "a quote that never closes in the value of an explicit key",
+      `lockfileVersion: '6.0'\npackages:\n  ? /a@1.0.0\n  : '${SECRET}\n`,
     ],
     [
       "a list indented less than the key it follows",
