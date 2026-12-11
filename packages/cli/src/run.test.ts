@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { validateReport } from "@neukee/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { run } from "./run.js";
 
@@ -46,6 +47,8 @@ describe("cli basics", () => {
     for (const word of ["Usage:", "--target", "--format", "--output", "--fail-on", "node@26"]) {
       expect(stdout).toContain(word);
     }
+    expect(stdout).toContain("terminal|markdown|json|sarif");
+    expect(stdout).not.toContain("come later");
   });
 
   it("exits 2 on an unknown flag, with the usage", () => {
@@ -116,19 +119,72 @@ describe("neukee scan", () => {
     ).not.toContain(ESC);
   });
 
-  it("says the format isn't available yet for json and sarif (T-032)", () => {
+  it("prints the report as JSON when asked, and it is a valid report", () => {
+    const result = run(["scan", fixture("runtime-sources"), "--format", "json"], options);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout.endsWith("}\n")).toBe(true);
+    const checked = validateReport(JSON.parse(result.stdout));
+    expect(checked.valid).toBe(true);
+    if (!checked.valid) return;
+    expect(checked.report.scannedAt).toBe(options.scannedAt);
+    expect(checked.report.root).toBe(".");
+    expect(checked.report.findings.length).toBeGreaterThan(0);
+    expect(result.stdout).not.toContain(fixture("runtime-sources"));
+  });
+
+  it("prints SARIF 2.1.0 when asked, with the same findings and no absolute path", () => {
+    const args = ["scan", fixture("runtime-sources"), "--target", "node@26"];
+    const json = JSON.parse(run([...args, "--format", "json"], options).stdout);
+    const result = run([...args, "--format", "sarif"], options);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    const log = JSON.parse(result.stdout);
+    expect(log.version).toBe("2.1.0");
+    expect(log.runs[0].columnKind).toBe("utf16CodeUnits");
+    expect(log.runs[0].results).toHaveLength(json.findings.length);
+    expect(log.runs[0].tool.driver.rules.length).toBeGreaterThan(0);
+    expect(result.stdout).not.toContain(fixture("runtime-sources"));
+  });
+
+  it("gives the same exit code for every format", () => {
+    const blocking = [
+      "scan",
+      fixture("runtime-sources"),
+      "--target",
+      "node@26",
+      "--fail-on",
+      "warning",
+    ];
+    const clean = ["scan", fixture("empty")];
+    for (const format of ["terminal", "markdown", "json", "sarif"]) {
+      expect(run([...blocking, "--format", format], options).code, format).toBe(1);
+      expect(run([...clean, "--format", format], options).code, format).toBe(0);
+      expect(run([...blocking, "--fail-on", "never", "--format", format], options).code).toBe(0);
+    }
+  });
+
+  it("writes JSON and SARIF to --output, and says so on stderr", () => {
     for (const format of ["json", "sarif"]) {
-      const result = run(["scan", fixture("empty"), "--format", format], options);
-      expect(result.code).toBe(2);
+      const out = join(tempDir(), `report.${format}`);
+      const result = run(
+        ["scan", fixture("render-mixed"), "--format", format, "--output", out],
+        options,
+      );
+      expect(result.code).toBe(0);
       expect(result.stdout).toBe("");
-      expect(result.stderr).toContain(`--format ${format} isn't available yet`);
+      expect(result.stderr).toBe(`Wrote the ${format} report to ${out}.\n`);
+      const written = JSON.parse(readFileSync(out, "utf8"));
+      expect(format === "json" ? written.schemaVersion : written.version).toBe(
+        format === "json" ? 1 : "2.1.0",
+      );
     }
   });
 
   it("lists the accepted values when a format or --fail-on value is wrong", () => {
     const format = run(["scan", fixture("empty"), "--format", "html"], options);
     expect(format.code).toBe(2);
-    expect(format.stderr).toContain('Unknown format "html". Use terminal or markdown');
+    expect(format.stderr).toContain('Unknown format "html". Use terminal, markdown, json or sarif');
     const failOn = run(["scan", fixture("empty"), "--fail-on", "error"], options);
     expect(failOn.code).toBe(2);
     expect(failOn.stderr).toContain(
