@@ -4,6 +4,41 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ---
 
+## ADR-030 · Decisions of 2026-12-06: accepted limits, CI timeouts, the audit rule, merging while CodeRabbit is rate-limited, pnpm signals (Sreeram)
+
+- **Context:** answers to the REVIEW-QUEUE items that waited on Sreeram, and two instructions given while the free CodeRabbit allowance was used up.
+- **Decision:**
+  - **Residual file-read races accepted for v0.1.0, and documented.** `statSync` then `realpathSync` are two lookups, and Node has no `openat`, so a parent folder swapped between them can let an outside file's content through; it needs write access to the repository during the scan. ARCHITECTURE §7 item 6 now says so. The same limit covers the folder-listing race (outside file names, never contents).
+  - **A depth cap for deep folder trees on Windows is post-launch** (REVIEW-QUEUE; nested generators overflow around 8,000 levels, and PATH_MAX stops that on Linux and macOS).
+  - **`timeout-minutes` on every CI job is approved** and landed in PR #41 (`df0bdf4`). Sreeram approved the change, not the numbers; Claude chose them from observed run times: verify 15, quality 10, preview 10, scorecard 10, nightly mutation 120. The last is an estimate (a full run is guessed at 25 to 60 minutes, and a run killed by the limit loses its report), so it is tightened to about twice the first green run (T-038).
+  - **`pnpm audit`:** advisories in runtime dependencies are fixed before launch; dev-only ones are listed for Sreeram, who decides. `pnpm audit --prod` is clean (2026-12-06). The nine advisories found are all under `@stryker-mutator/core` 10.1.1 (REVIEW-QUEUE).
+  - **CodeRabbit's free review allowance is used up, so it doesn't block a merge.** A PR that passes the four-line check, has green CI and carries the reviewer's PASS for its head SHA merges without waiting for CodeRabbit; the PR and PROGRESS say "CodeRabbit skipped: rate limit". At most one `@coderabbitai review` an hour is requested when the allowance refills, parser PRs first (#37, #45). Nothing else in "Merging" changes: `.claude/` changes, CI changes, new dependencies and core type or schema changes still need Sreeram, and `CLAUDE.md` keeps its wording until he approves an edit.
+  - **T-020 and pnpm:** emit the diagnostic when the lockfile records no install-script flag (`noInstallScriptFlag`, ADR-029). Then, after reading pnpm's official documentation, use `onlyBuiltDependencies` (in `package.json` under `pnpm`, and in `pnpm-workspace.yaml`) as a second signal, and say in the finding which signal fired. **Caveat found 2026-12-07:** pnpm's current documentation says `onlyBuiltDependencies` was removed in pnpm 11 in favor of `allowBuilds` in `pnpm-workspace.yaml`, with no `pnpm` field in `package.json`; the 9.x and 10.x pages that would confirm the older setting could not be fetched. The signal waits for Sreeram's decision (REVIEW-QUEUE) and for the pages to be read.
+- **Consequences:** In REVIEW-QUEUE the answered rows (the races, the depth cap, the timeouts, the pnpm signal) move to "Reviewed"; the audit row stays under "Waiting" for the dev-only advisories. The pnpm signal is T-020's to build, and its catalog entry still needs an official source read first.
+
+## ADR-031 · Expansion order after v0.1.0 (2026-12-06, Sreeram)
+
+- **Context:** the scanner is built for Node.js and Next.js, but the product is a verification tool for upgrades, and customers run other runtimes and frameworks. The order below is a direction, not launch scope: the Dec 15 date and the launch scope don't change.
+- **Decision:**
+  - **January 2027:** an MCP server, and an anti-cheat check that flags an agent's change that adds `@ts-ignore` or `eslint-disable`, widens a type to `any`, skips or deletes tests, or downgrades a dependency to get a green build.
+  - **January to February:** React 19, Vite, Express 5, Prisma.
+  - **February to March:** Bun, Yarn, Nuxt and Remix.
+  - **April 22, 2027:** Node 27 on its release day.
+  - **Q2 2027:** Python (uv and pip lockfiles, Python version drift, Django and FastAPI).
+  - **Later:** Go, Java, Rust.
+  - **Each new framework or language ships as a rule pack with a validation run on real repositories before it is announced** (the T-050 method: an answer key of merged upgrades, every row verified first).
+- **What in the code is tied to Node and Next today** (checked 2026-12-07; nothing is fixed now, because none of it is tiny and in scope; each item is a REVIEW-QUEUE row for after launch):
+  - `Tool` is the closed union `"node" | "next" | "react" | "prisma"`, repeated in the report schema (`Target.tool`, `ReportTarget.tool`, both enums), in `catalog.ts` (the `TOOLS` record) and in the CLI's supported targets and default (`scan-command.ts`). A new tool is one line in each. It is a schema change, so it needs the compatibility policy (ARCHITECTURE §5): the closed enums mean an older validator rejects a report with a new `tool` value.
+  - `detected` is `{ node: string[], packageManager?, frameworks: Record<string, string> }`. `frameworks` is open; `node` is a top-level key for one runtime. Python or Go need a sibling `runtimes` map, which is a schema addition; `detected` and the root object forbid extra properties, so an older validator rejects it.
+  - `LockedPackage.version` is "normalized by semver" and `isPackageName` is npm's rule. PEP 440 versions (`2.0.0rc1`), PEP 503 names, Go pseudo-versions and Maven coordinates fit neither, so each ecosystem needs its own reader shape or an `ecosystem` field with its own comparison.
+  - The catalog's `introducedIn` must match `^\d+\.\d+\.\d+$` (Go's `1.23` fails it) and `OFFICIAL_HOSTS` is a closed list that needs an ADR line per host (python.org, go.dev and each framework's own site).
+  - Discovery (`discover.ts`) hard-codes `LOCKFILE_NAMES` (`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`), `SKIP_DIRECTORIES` (`node_modules`, `.next`, `dist` and others) and a warning that names `engines.node` and `volta.node`. A Python pack adds `uv.lock`, `.venv` and its own wording.
+  - The renderers and the CLI say "Detected Node.js" and carry a Node-only disclaimer (`render.ts`; the help text in `run.ts`).
+  - `runtime-findings.ts` and `runtime-sources.ts` read the `node` target, `.nvmrc`, `.node-version`, `engines.node` and `volta`; `node-releases.ts` is Node's schedule. A Python pack needs its own sources and schedule module, as a sibling, not a generalisation of these.
+  - Source rules run on `oxc-parser`, which reads JavaScript and TypeScript only. Python or Go source rules need another parser, which is a new dependency and an ADR, and a parser for hostile input also needs the killable-process rule (ADR-027).
+  - Already neutral: finding `ruleId` (any lowercase `a/b` id), `sourceUrl` (any https URL), `severity`, `locations`, discovery's containment, size caps and `.gitignore` handling, and the `fixtures/` layout.
+- **Consequences:** the post-launch tasks are listed in `docs/TASKS.md` under "Post-launch expansion". Their dates are targets, and each ships only after its validation run.
+
 ## ADR-029 · pnpm-lock.yaml reader: a line reader, not a YAML parser (T-016, 2026-12-06)
 
 - **Context:** T-016 reads `pnpm-lock.yaml` into the same `LockedPackage` as the npm reader (ADR-025). It was first built on the `yaml` library, walking the syntax tree without ever expanding aliases, as a new scanner dependency. Measured on 16 MiB files (macOS arm64, Node 24), that design fails on hostile input in a way no guard closes:
@@ -29,7 +64,7 @@ One entry per decision that changes architecture, dependencies, schemas, targets
   - **Time:** 200,000 nested parentheses took 38 s even with a 256 MB stack.
   - T-021's guard (more than 500 unclosed `(`, `[` or `{` skips the file, plus a catch for the visitor's stack error) is for accidents only: closers inside strings or comments cancel real openers (`(/*)*/` x 20,000 crashes), and other nesting isn't counted at all.
 - **Decision (Sreeram, 2026-12-05, and again on merging #34, 2026-12-06):**
-  - **`scan()` does not call the parser** until parsing runs in a killable child process (T-021b). T-021b is a prerequisite of T-022 and T-023 and is pre-launch scope; ADR-026's Dec 10 decision point decides whether launch waits for it.
+  - **`scan()` does not call the parser** until parsing runs in a killable child process (T-021b). T-021b is a prerequisite of T-022 and T-023 and is pre-launch scope; ADR-026's Dec 10 decision point, as amended on 2026-12-06, asks whether T-022 and T-023 are merged by then; if not, source parsing is turned off for v0.1.0 with T-021b's toggle.
   - **T-021 is done at the level its done-when can be met today:** "a file with a syntax error is reported and skipped; the rest of the fixture scans" holds for `parseSource` over `discoverFiles`, not through `scan()`, until T-021b lands.
   - **The crash payloads are fixtures** in `fixtures/repos/parser-crash/` (PR #35, nine files: eight stack overflows and the memory case, each checked in a child process). The nightly corpus (cloned public repositories) would never meet a deliberately hostile file. They are never parsed in-process.
   - **Diagnostics carry no parser text.** oxc's reasons quote the file (a raw control character, a bidi override, any identifier or JSX tag name), and ARCHITECTURE §7 allows no file contents in reports beyond the locating line. The message is "Syntax error at line L, column C[, plus N more], so this file was skipped and findings in it are missing." Reasons could return through an allow-list mapped from oxc's fixed messages.
@@ -44,10 +79,11 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 - **Decision (Sreeram, 2026-12-05):**
   - **Launch stays Tuesday, Dec 15.** Both sessions work in parallel: session 2 builds T-021, then T-021b (parse in a killable process), then T-022 and T-023; session 1 builds T-015b, T-016, T-020, T-019 and T-032.
   - **Decision point, Dec 10:** if T-021b is not merged, launch on Dec 15 without T-022 and T-023. They ship as v0.2 about a week later. Nothing in the README or the launch post claims them until they exist.
+  - **Amended 2026-12-06 (Sreeram): the Dec 10 rule is about T-022 and T-023.** If they are not merged by Dec 10, source parsing is turned off in `scan()` for v0.1.0, with the toggle that T-021b provides, and v0.1.0 ships the runtime, lockfile and native-addon checks. Parsing returns with the Next.js rules (v0.2, about a week later). Sreeram will merge session 2's T-021b PR under the standing approval if it passes the four-line check, and asks otherwise; the size waiver for its isolation code (about 337 lines) was pre-approved. The PR now measures about 426 changed source lines (418 added, 8 deleted; 388 of them under `packages/scanner/src`; session 2 recomputes it at the final head), so the pre-approved figure is exceeded and Sreeram confirms the waiver at the current figure (PROGRESS).
   - **T-011 and T-012 stay in launch scope.** The Dec 8 deferral idea is dropped.
   - **T-005e** (the Windows race flake) is post-launch, unless it turns out to be a skip or crash bug.
   - **An oversized `package.json` gets a warning diagnostic** instead of being skipped silently (it hides `engines.node`). It goes inside T-015b.
-- **Consequences:** `docs/PROGRESS.md` carries the Dec 10 row in the dated checkpoints. T-021b is a new launch task, so the launch total stays 35 (T-005e moved to Phase 5; T-052, the security review, sits under Phase 4 but is post-launch by ADR-013, so it is not counted; 18 done is 51%, 17 remain). If the decision point is triggered, T-022 and T-023 move to Phase 5 the same day and this ADR is amended.
+- **Consequences:** `docs/PROGRESS.md` carries the Dec 10 row in the dated checkpoints. T-021b is a new launch task, so the launch total stays 35 (T-005e moved to Phase 5; T-052, the security review, sits under Phase 4 but is post-launch by ADR-013, so it is not counted; 18 done is 51%, 17 remain). If the decision point is triggered, T-022 and T-023 move to Phase 5 the same day, T-021b's toggle is set to off, and this ADR is amended.
 
 ## ADR-025 · package-lock.json reader: design choices (T-015, 2026-12-05)
 
