@@ -85,9 +85,28 @@ export function renderSarif(report: ScanReport, entries: readonly CatalogEntry[]
 }
 
 export function sarifLog(report: ScanReport, entries: readonly CatalogEntry[]): SarifLog {
-  const rules = rulesFor(report.findings, entries);
-  const index = new Map(rules.map((rule, position) => [rule.id, position]));
-  const results = report.findings.map((finding) => resultOf(finding, index));
+  const rules: SarifRule[] = [];
+  const positions = new Map<string, number>();
+  // A rule's position when it is first added is its ruleIndex, so the two can't disagree. The
+  // catalog's rules come first, by id; one a finding names that the catalog lacks follows.
+  const positionOf = (id: string, make: () => SarifRule): number => {
+    const known = positions.get(id);
+    if (known !== undefined) return known;
+    positions.set(id, rules.length);
+    rules.push(make());
+    return rules.length - 1;
+  };
+  for (const e of [...entries].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    positionOf(clean(e.id), () => ruleOf(e.id, e.title, e.message, e.fix, e.severity, e.sourceUrl));
+  }
+  const results = report.findings.map((f) =>
+    resultOf(
+      f,
+      positionOf(clean(f.ruleId), () =>
+        ruleOf(f.ruleId, f.title, f.message, f.fix, f.severity, f.sourceUrl),
+      ),
+    ),
+  );
   const notifications = report.diagnostics.map(notificationOf);
   return {
     $schema: SCHEMA,
@@ -115,23 +134,6 @@ export function sarifLog(report: ScanReport, entries: readonly CatalogEntry[]): 
   };
 }
 
-/** The catalog's rules, by id, and any rule a finding names that the catalog it was given lacks. */
-function rulesFor(findings: readonly Finding[], entries: readonly CatalogEntry[]): SarifRule[] {
-  const rules = new Map<string, SarifRule>();
-  for (const entry of [...entries].sort((a, b) => (a.id < b.id ? -1 : 1))) {
-    rules.set(
-      clean(entry.id),
-      ruleOf(entry.id, entry.title, entry.message, entry.fix, entry.severity, entry.sourceUrl),
-    );
-  }
-  for (const f of findings) {
-    const id = clean(f.ruleId);
-    if (!rules.has(id))
-      rules.set(id, ruleOf(f.ruleId, f.title, f.message, f.fix, f.severity, f.sourceUrl));
-  }
-  return [...rules.values()];
-}
-
 function ruleOf(
   id: string,
   title: string,
@@ -151,12 +153,10 @@ function ruleOf(
   };
 }
 
-function resultOf(finding: Finding, index: ReadonlyMap<string, number>): SarifResult {
-  const id = clean(finding.ruleId);
+function resultOf(finding: Finding, ruleIndex: number): SarifResult {
   return {
-    ruleId: id,
-    // Every finding's rule is in the list `rulesFor` built.
-    ruleIndex: index.get(id) ?? 0,
+    ruleId: clean(finding.ruleId),
+    ruleIndex,
     level: LEVEL[finding.severity],
     message: { text: clean(finding.message) },
     locations: (finding.locations.length > 0 ? finding.locations : [FALLBACK]).map(locationOf),

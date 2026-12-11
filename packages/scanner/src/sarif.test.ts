@@ -44,6 +44,12 @@ function finding(over: Partial<Finding> = {}): Finding {
 
 const report = (over: Partial<ScanReport> = {}): ScanReport => ({ ...base, ...over });
 
+function firstEntry(): CatalogEntry {
+  const first = entries[0];
+  if (first === undefined) throw new Error("The catalog has no entries.");
+  return first;
+}
+
 function run(over: Partial<ScanReport> = {}): SarifLog["runs"][number] {
   return sarifLog(report(over), entries).runs[0];
 }
@@ -209,6 +215,78 @@ describe("sarifLog", () => {
     expect(text).not.toContain(RLO);
     expect(text).toContain("pins \\\\u{202e}22 next line");
   });
+
+  it("shows hostile text as visible escapes in every field it can reach, not only the message", () => {
+    const hostile = `${RLO}\u009b\u200b`;
+    const entry: CatalogEntry = {
+      ...firstEntry(),
+      id: `entry${hostile}/id`,
+      title: `title${hostile}`,
+      message: `message${hostile}`,
+      fix: `fix${hostile}`,
+    };
+    const named = report({
+      tool: { name: `neukee${hostile}`, version: `0.1.0${hostile}` },
+      findings: [
+        finding({
+          ruleId: `finding${hostile}/id`,
+          title: `title${hostile}`,
+          message: `message${hostile}`,
+          fix: `fix${hostile}`,
+          target: { tool: "node", version: `26${hostile}` },
+        }),
+      ],
+      diagnostics: [{ level: "warning", message: `diagnostic${hostile}` }],
+    });
+    const text = renderSarif(named, [entry]);
+    expect(text).not.toMatch(/[\u007f-\u009f\p{Cf}\p{Zl}\p{Zp}]/u);
+    expect(text).toContain("diagnostic\\\\u{202e}\\\\u{9b}\\\\u{200b}");
+  });
+
+  it("matches a finding to its catalog rule when the rule id holds a hidden character", () => {
+    const id = `odd${RLO}/id`;
+    const { tool, results } = sarifLog(report({ findings: [finding({ ruleId: id })] }), [
+      { ...firstEntry(), id },
+    ]).runs[0];
+    expect(tool.driver.rules).toHaveLength(1);
+    expect(results[0]?.ruleIndex).toBe(0);
+    expect(results[0]?.ruleId).toBe(tool.driver.rules[0]?.id);
+  });
+
+  it.each([
+    "http://example.com/x",
+    "javascript:alert(1)",
+    "https://example.com/a b",
+    "https://example.com/a\nb",
+    `https://example.com/a${RLO}b`,
+    "https://",
+    "",
+  ])(
+    "gives a rule no help link when its source URL is not one safe https link: %j",
+    (sourceUrl) => {
+      const rules = run({
+        findings: [finding({ ruleId: "other/rule", sourceUrl })],
+      }).tool.driver.rules;
+      expect(rules.find((rule) => rule.id === "other/rule")?.helpUri).toBeUndefined();
+    },
+  );
+
+  it("keeps a safe https source URL as the rule's help link", () => {
+    const sourceUrl = "https://example.com/docs?a=1#top";
+    const rules = run({ findings: [finding({ ruleId: "other/rule", sourceUrl })] }).tool.driver
+      .rules;
+    expect(rules.find((rule) => rule.id === "other/rule")?.helpUri).toBe(sourceUrl);
+  });
+
+  it.each(["/etc/passwd", "C:\\Users\\x\\a.ts", "../outside/a.ts", `src/${RLO}a.ts`])(
+    "leaves a diagnostic's path out of its notification, and does not borrow the fallback, when it is %j",
+    (file) => {
+      const { invocations } = run({ diagnostics: [{ level: "warning", message: "x", file }] });
+      expect(invocations[0].toolExecutionNotifications).toEqual([
+        { level: "warning", message: { text: "x" } },
+      ]);
+    },
+  );
 
   it("reports diagnostics as notifications of the run, with the file when there is one", () => {
     const diagnostics: Diagnostic[] = [

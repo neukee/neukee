@@ -553,14 +553,41 @@ describe("renderJson", () => {
     await matchGoldenText("runtime-sources", ".json", renderJson(scanned));
   });
 
-  it("writes invisible and reordering characters as escapes, which parse back to the same text", () => {
-    const hidden = [RLO, "\u200b", "\u2028", "\u007f", "\u00ad", String.fromCodePoint(0xe0041)];
-    const input = report({ findings: [finding({ message: `a${hidden.join("b")}c` })] });
+  // One character from each class JSON_HIDDEN names (C1 controls and DEL, Cf, Zl, Zp, Co, Cn, and
+  // the default-ignorable ones that are in no other class), so dropping a class fails a test.
+  it.each([
+    ["C1 control, first", 0x80, "\\u0080"],
+    ["C1 control, CSI", 0x9b, "\\u009b"],
+    ["C1 control, last", 0x9f, "\\u009f"],
+    ["delete", 0x7f, "\\u007f"],
+    ["soft hyphen (Cf)", 0xad, "\\u00ad"],
+    ["zero-width space (Cf)", 0x200b, "\\u200b"],
+    ["right-to-left override (Cf)", 0x202e, "\\u202e"],
+    ["Arabic number sign (Cf, not default-ignorable)", 0x600, "\\u0600"],
+    ["tag character, beyond the BMP (Cf)", 0xe0041, "\\udb40\\udc41"],
+    ["line separator (Zl)", 0x2028, "\\u2028"],
+    ["paragraph separator (Zp)", 0x2029, "\\u2029"],
+    ["private use (Co)", 0xe000, "\\ue000"],
+    ["unassigned (Cn)", 0x378, "\\u0378"],
+    ["noncharacter, beyond the BMP (Cn)", 0x10ffff, "\\udbff\\udfff"],
+    ["combining grapheme joiner (default-ignorable)", 0x34f, "\\u034f"],
+    ["Mongolian free variation selector (default-ignorable)", 0x180b, "\\u180b"],
+    ["variation selector-16 (default-ignorable)", 0xfe0f, "\\ufe0f"],
+    ["Hangul choseong filler (default-ignorable)", 0x115f, "\\u115f"],
+  ])("writes the %s as an escape that parses back to the same text", (_name, code, written) => {
+    const character = String.fromCodePoint(code);
+    const input = report({ findings: [finding({ message: `a${character}b` })] });
     const text = renderJson(input);
-    for (const character of hidden) expect(text).not.toContain(character);
-    expect(text).toContain("\\u202e");
-    expect(text).toContain("\\udb40\\udc41"); // an astral character, as its surrogate pair
+    expect(text).not.toContain(character);
+    expect(text).toContain(`a${written}b`);
     expect(JSON.parse(text)).toEqual(input);
+  });
+
+  it("leaves visible non-ASCII text as it is", () => {
+    const visible = "café 日本語 \u{1f600}";
+    const input = report({ findings: [finding({ message: visible })] });
+    expect(renderJson(input)).toContain(visible);
+    expect(JSON.parse(renderJson(input))).toEqual(input);
   });
 
   it("gives the same text for the same report", () => {
