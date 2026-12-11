@@ -22,10 +22,11 @@ const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const cli = join(repoRoot, "packages", "cli", "dist", "index.js");
 const fixture = (name: string) => join(repoRoot, "fixtures", "repos", name);
 
-function neukee(...args: string[]) {
-  const result = spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", cwd: repoRoot });
+function neukeeIn(cwd: string, ...args: string[]) {
+  const result = spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", cwd });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 }
+const neukee = (...args: string[]) => neukeeIn(repoRoot, ...args);
 
 let outDir = "";
 beforeAll(() => {
@@ -61,6 +62,15 @@ describe("the built CLI", () => {
     expect(result.stdout).toMatch(/Exit code 1: \d+ findings at or above warning/);
     expect(neukee(...args).code).toBe(0);
     expect(neukee(...args, "--fail-on", "never").code).toBe(0);
+  });
+
+  // A child process, because Node doesn't allow `process.chdir` in the worker threads that
+  // Stryker's test runner uses (T-033d).
+  it("scans the folder it is run in when no path is given", () => {
+    const result = neukeeIn(fixture("render-mixed"), "scan");
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("Detected Node.js: 24");
+    expect(result.stderr).toBe("");
   });
 
   it("never prints the scanned folder's absolute path", () => {
