@@ -874,6 +874,10 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
       `lockfileVersion: '6.0'\ndependencies: {a: {specifier: 1.0.0, version: ${SECRET}}}\npackages:\n  /a@1.0.0: {}\n`,
     ],
     [
+      "a list at the left edge after an open field of a package entry",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    os:\n    - darwin\n- ${SECRET}\n  /b@1.0.0:\n    requiresBuild: true\n`,
+    ],
+    [
       "a list indented less than the key it follows",
       `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    dev: false\n - ${SECRET}\n  /b@1.0.0:\n    requiresBuild: true\n`,
     ],
