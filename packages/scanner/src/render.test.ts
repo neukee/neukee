@@ -1,6 +1,6 @@
-import type { Diagnostic, Finding, ScanReport } from "@neukee/core";
+import { type Diagnostic, type Finding, type ScanReport, validateReport } from "@neukee/core";
 import { describe, expect, it } from "vitest";
-import { renderMarkdown, renderTerminal } from "./render.js";
+import { renderJson, renderMarkdown, renderTerminal } from "./render.js";
 import { matchGoldenText, scanFixture } from "./testing/scan-fixture.js";
 
 const ESC = String.fromCharCode(27);
@@ -525,5 +525,46 @@ describe("rendering hostile text", () => {
 
   it("matches the golden markdown", async () => {
     await matchGoldenText("hostile", ".md", renderMarkdown(hostile));
+  });
+});
+
+describe("renderJson", () => {
+  it("is the report itself, two-space indented, with one trailing newline", () => {
+    const input = report({
+      findings: [finding()],
+      diagnostics: [{ level: "error", message: "x" }],
+    });
+    const text = renderJson(input);
+    expect(JSON.parse(text)).toEqual(input);
+    expect(text).toBe(`${JSON.stringify(input, null, 2)}\n`);
+    const checked = validateReport(JSON.parse(text));
+    expect(checked.valid).toBe(true);
+  });
+
+  it("is byte for byte the golden report of a scanned fixture", async () => {
+    // The goldens are written by matchGolden as JSON.stringify(report, null, 2) and a newline.
+    const scanned = scanFixture(
+      "runtime-sources",
+      [{ tool: "node", version: "26", source: "default" }],
+      {
+        scannedAt: "2026-11-26T12:00:00.000Z",
+      },
+    );
+    await matchGoldenText("runtime-sources", ".json", renderJson(scanned));
+  });
+
+  it("writes invisible and reordering characters as escapes, which parse back to the same text", () => {
+    const hidden = [RLO, "\u200b", "\u2028", "\u007f", "\u00ad", String.fromCodePoint(0xe0041)];
+    const input = report({ findings: [finding({ message: `a${hidden.join("b")}c` })] });
+    const text = renderJson(input);
+    for (const character of hidden) expect(text).not.toContain(character);
+    expect(text).toContain("\\u202e");
+    expect(text).toContain("\\udb40\\udc41"); // an astral character, as its surrogate pair
+    expect(JSON.parse(text)).toEqual(input);
+  });
+
+  it("gives the same text for the same report", () => {
+    const input = report({ findings: [finding(), finding({ ruleId: "runtime/end-of-life" })] });
+    expect(renderJson(input)).toBe(renderJson(structuredClone(input)));
   });
 });
