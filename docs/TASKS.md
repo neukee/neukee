@@ -1,6 +1,6 @@
 # Tasks
 
-**How this file works.** Tasks run strictly in order unless a task's `Depends on` says otherwise. Each task is small enough to finish in one sitting, ends with the full quality gate passing, and leaves everything built before it still working. Claude picks the first `todo` task whose dependencies are `done` (`/next`). There are no daily deadlines; the only date is the scanner launch target, **Tuesday, December 15, 2026** (validation checkpoint December 14; ADR-013, moved by ADR-024). `/checkpoint` tells you whether the remaining work fits.
+**How this file works.** Tasks run strictly in order unless a task's `Depends on` says otherwise. Each task is small enough to finish in one sitting, ends with the full quality gate passing, and leaves everything built before it still working. Claude picks the first `todo` task whose dependencies are `done` (`/next`). There are no deadlines: v0.1.0 ships when it meets the launch gate (ADR-034), not on a date. `/checkpoint` reports where each gate item stands.
 
 **Status values:** `todo` · `in-progress` · `done` · `blocked` (with a reason) · `needs-human` (waiting for a person).
 
@@ -278,14 +278,14 @@ Guardrails (Sreeram, 2026-11-23):
 
 - Status: in review (session 2, PR #45, head `ff4b0d7`; ADR-028). Opus: `PASS (reviewed ff4b0d7)`. Sreeram approved merging on a PASS, accepting the size and the security-model change (2026-12-08, ADR-033).
 - Depends on: T-021
-- Notes: the design points from T-021's build are in ADR-027; the crash payloads to test against are in `fixtures/repos/parser-crash/` (PR #35, merged). The PR provides a toggle for parsing source files in `scan()`: if T-022 and T-023 aren't merged by Dec 10, it is off for v0.1.0 and parsing returns with the Next.js rules (Sreeram, 2026-12-06, ADR-026). Its ADR is ADR-028; its size waiver (about 337 lines for the isolation code) was pre-approved, and the PR now exceeds it (about 426 changed source lines: 418 added, 8 deleted, 388 of them under `packages/scanner/src`; session 2 recomputes it at the final head), so Sreeram confirms it at the current figure.
+- Notes: the design points from T-021's build are in ADR-027; the crash payloads to test against are in `fixtures/repos/parser-crash/` (PR #35, merged). The PR provides a toggle for parsing source files in `scan()`. It stays as a safety switch, on; there is no flip for v0.1.0 (Sreeram, 2026-12-11, ADR-034, which supersedes the ADR-026 fallback). Its ADR is ADR-028; its size waiver (about 337 lines for the isolation code) was pre-approved, and the PR now exceeds it (about 426 changed source lines: 418 added, 8 deleted, 388 of them under `packages/scanner/src`; session 2 recomputes it at the final head), so Sreeram confirms it at the current figure.
 - Human review: no
 - Build: foundational (Opus), hostile input. Sreeram named the task "killable-process parsing"; the scope here is Claude's reading and session 2's T-021 notes decide the details. A parse that runs away on a hostile source file must be stoppable: run the parse in a child process that the scanner kills after a time limit (a worker thread dies with the process on a stack overflow, ADR-027), and turn a killed or crashed parse into a Diagnostic that names the file and never echoes content. The scan goes on. Measure the cost of the process and batch files if it matters; record the choice in an ADR.
-- Done when: a file that makes the parser exceed the limit is killed and reported, and the rest of the fixture scans; ordinary files parse with the same results as in T-021. It is a prerequisite of T-022 and T-023; the Dec 10 decision point in ADR-026 (as amended 2026-12-06) is whether those two are merged, and if not, source parsing is turned off for v0.1.0 with this task's toggle.
+- Done when: a file that makes the parser exceed the limit is killed and reported, and the rest of the fixture scans; ordinary files parse with the same results as in T-021. It is a prerequisite of T-022 and T-023; both are back on the v0.1.0 path (ADR-034); the toggle stays as a safety switch.
 
 ### T-021c · A total time budget for parsing source files
 
-- Status: todo
+- Status: todo (on the v0.1.0 path, ADR-034)
 - Depends on: T-021b
 - Human review: no
 - Build: foundational (Opus), hostile input. T-021b limits each file and each batch, not the whole scan: 140,000 `<!--` lines (700 KB, under the file cap) take 1.9 s and are not stopped, and many such files add up (Sreeram, 2026-12-08: the next small task).
@@ -374,7 +374,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ## Phase 5 — Post-launch (first 2 weeks)
 
-Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. T-013, T-035 and T-036 moved here on 2026-11-23 (ADR-017). T-026 and T-038 were deferred too and come last. Nothing here blocks T-055.
+Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. T-013, T-035 and T-036 moved here on 2026-11-23 (ADR-017). T-026 and T-038 were deferred too and come last. Nothing here blocks T-055 except T-035 and T-036, which the launch gate needs (ADR-034).
 
 ### T-005e · Windows: the opened-file check can return a file outside the root
 
@@ -462,7 +462,7 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 
 ### T-035 · Performance benchmark
 
-- Status: todo
+- Status: todo (needed by the launch gate, target 4: ADR-034)
 - Depends on: T-033
 - Human review: no
 - Build: a generated 100,000-line fixture (script, not committed output); measure time and peak memory.
@@ -470,7 +470,7 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 
 ### T-036 · Network-free end-to-end check in CI
 
-- Status: todo
+- Status: todo (needed by the launch gate, target 5: ADR-034)
 - Depends on: T-033
 - Human review: no
 - Build: a CI job that runs the CLI e2e tests with networking disabled (e.g. `unshare -n` on Linux).
@@ -504,7 +504,7 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 
 ## Phase 7 — Post-launch expansion (ADR-031; not launch scope)
 
-Not counted in the launch total, and no change to the Dec 15 date. Dates are targets (Sreeram, 2026-12-06). Each framework or language ships as a rule pack, and is announced only after a validation run on real repositories (the T-050 method). Everything here is `todo`, and none of it starts before T-055.
+Not counted in the launch total. Dates are targets and launch has none (ADR-034). Each framework or language ships as a rule pack, and is announced only after a validation run on real repositories (the T-050 method). Everything here is `todo`, and none of it starts before T-055.
 
 ### P-000 · Make the schemas and the scanner ready for a second ecosystem
 

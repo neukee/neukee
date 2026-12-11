@@ -28,7 +28,7 @@ Claude works on two surfaces, and the repository is the shared memory between th
 
 Neukee is local-first verification for Node.js and Next.js upgrades. It ships as four products:
 
-1. **Free open-source scanner** (launch Tuesday, December 15, 2026). Static analysis of lockfiles, runtime config and code against a sourced catalog of breaking changes. Delivered as a CLI, with a copy-paste GitHub workflow that uploads SARIF to code scanning. A packaged GitHub Action follows in the first two weeks after launch (ADR-013).
+1. **Free open-source scanner** (launches when the gate in §7 is met; no date, ADR-034). Static analysis of lockfiles, runtime config and code against a sourced catalog of breaking changes. Delivered as a CLI, with a copy-paste GitHub workflow that uploads SARIF to code scanning. A packaged GitHub Action follows in the first two weeks after launch (ADR-013).
 2. **Paid upgrade audits** (from January).
 3. **Readiness subscription.** Re-scan on every new release, with a fleet report.
 4. **Behavioral engine** (paid pilots February–April). It runs the old and new dependency versions on the customer's own tests, inside their CI. Every observed difference is labeled _expected_, _action required_ or _unexpected_ against the catalog, and each upgrade gets signed evidence for audits.
@@ -96,21 +96,23 @@ We are the **independent verifier**. Tools like Dependabot, Renovate, coding age
 
 ## 7. Roadmap and dated checkpoints
 
-| Date       | Must be true                                                                          | If it isn't                                               |
-| ---------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Dec 14     | The scanner runs on 10 public repos and finds real blockers                           | Cut the catalog to the top 10 changes and ship anyway     |
-| **Dec 15** | **Scanner v0.1.0 launched** (npm, README with copy-paste workflow, launch posts)      | —                                                         |
-| Dec 31     | 15–20 discovery calls held; engine core runs end to end; E-001 competitive spike done | Move engine work back two weeks; keep selling             |
-| Jan 31     | At least 2 paid audits                                                                | Rework the offer and price from what calls said           |
-| Feb 28     | Precision on validation apps is good enough that design partners keep the check on    | April becomes scanner, audits and subscriptions only      |
-| Mar 31     | At least 2 paid pilots; security review done                                          | Keep pilots free one more month; fix what blocked payment |
-| **Apr 30** | **Three revenue streams live; UpgradeBench published**                                | Raise money or keep bootstrapping on existing revenue     |
+| Date       | Must be true                                                                                                                                                                                                   | If it isn't                                                   |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Gate       | The launch gate of ADR-034 is met: every SPEC-SCANNER target, validation with precision and recall published, zero crashes or hangs, sourced catalog, clean reports, clean `npx` install on Node 22, 24 and 26 | Keep building and measuring; any change to the gate is an ADR |
+| **v0.1.0** | **Scanner launched** when the gate is met (npm, README with copy-paste workflow, launch posts)                                                                                                                 | —                                                             |
+| Dec 31     | 15–20 discovery calls held; engine core runs end to end; E-001 competitive spike done                                                                                                                          | Move engine work back two weeks; keep selling                 |
+| Jan 31     | At least 2 paid audits                                                                                                                                                                                         | Rework the offer and price from what calls said               |
+| Feb 28     | Precision on validation apps is good enough that design partners keep the check on                                                                                                                             | April becomes scanner, audits and subscriptions only          |
+| Mar 31     | At least 2 paid pilots; security review done                                                                                                                                                                   | Keep pilots free one more month; fix what blocked payment     |
+| **Apr 30** | **Three revenue streams live; UpgradeBench published**                                                                                                                                                         | Raise money or keep bootstrapping on existing revenue         |
 
 After April (v1, only once pilots prove the catch rate): auto-merge policy, pg and Prisma hooks, MCP server for agents, compliance export, Behavior Confidence, reading other scanners' output. Later (v2): Postgres logical decoding, more ecosystems, a crowd-data product.
 
 **Scope decision (2026-11-22, ADR-013):** at about 1 task per session the full plan didn't fit, so launch scope was cut (Option A) and launch moved to Tuesday, Dec 8. That leaves 27 tasks to launch, 23 of them before the Dec 7 validation checkpoint: about 1.5 tasks a day. Yarn lockfiles, the Node 26 rules, the packaged Action, the corpus job, fleet mode and the change-signature schema move to a post-launch phase, in the first two weeks after launch. A minimal native-addon detector stays in, because it's the headline of the outreach pitch. The first `/checkpoint` after T-005 re-measures the pace.
 
 **Launch moved to Tuesday, Dec 15 (Sreeram, 2026-11-30, ADR-024):** the full scope stays and no quality is cut, so the ADR-017 fallback applies. The validation checkpoint moves from Dec 7 to Dec 14. The paragraph above is the record of the Dec 8 plan.
+
+**Launch gate replaces dates (Sreeram, 2026-12-11, ADR-034):** v0.1.0 ships when it meets the quality gate, not on a date. The Dec 14 and Dec 15 rows above and the paragraph before this one are history. The rows from Dec 31 on were set when launch was Dec 15 and are unchanged until Sreeram says how they move.
 
 ## 8. When Claude must stop and ask Sreeram
 

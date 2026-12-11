@@ -4,6 +4,28 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ---
 
+## ADR-034 · Launch gate replaces dates (2026-12-11, Sreeram)
+
+- **Context:** the plan had a launch date, Tuesday Dec 15 (ADR-024), with a Dec 10 decision point and a fallback that turned source parsing off if T-022 and T-023 weren't merged (ADR-026). On 2026-12-08 Sreeram said dates don't drive the work (ADR-033). On 2026-12-11 he changed direction: no launch date.
+- **Decision:** v0.1.0 ships when it meets a quality gate, not on a date. This supersedes the Dec 15 date (ADR-024) and the ADR-026 schedule, decision point and fallback. The gate, all of it:
+  1. **Every launch target in `docs/SPEC-SCANNER.md` §5 is met** (ten targets: precision, zero crashes, sourced catalog, time and memory, no network, determinism, coverage, platforms, install footprint, docs).
+  2. **T-050 and T-051 are done:** the validation set is scanned, and precision and recall are measured and published, misses included (false positives and missed breaking changes both listed).
+  3. **Zero crashes or hangs** on the validation corpus and on the crash payloads in `fixtures/repos/parser-crash/`.
+  4. **Every catalog entry has an official source URL.**
+  5. **No absolute paths, secrets or file contents in any report.**
+  6. **A clean `npx` install works on Node 22, 24 and 26.**
+- **Thresholds:** target 1's precision of at least 90% stands as written in the spec. No recall threshold, and no other precision or recall figure, is set here. Claude proposes them once T-050 has produced data, and Sreeram decides them in a new ADR.
+- **Also decided (2026-12-11):**
+  - **No flip of `CHECK_SOURCE_FILES`.** T-022, T-023 and T-021c (the total parse-time budget) are back on the v0.1.0 path. The switch stays in `scan()` as a safety switch, on.
+  - **One builder at a time, as `CLAUDE.md` says.** ADR-033 is not amended: up to three PRs may be in review. Session 2 keeps independent tasks in its own worktree.
+  - **CodeRabbit is a gate again for parser PRs** (#45, #37, T-022, T-023): merge waits for its review of the head, when the free limit refills. ADR-030's skip rule still covers other PRs.
+  - **Order:** #45; the wrap branch with this ADR; #47; then T-020, T-019 (after #37), T-032 (session 2), then T-021c, T-022 and T-023.
+- **Consequences:**
+  - The dated checkpoints in `docs/BRIEF.md` §7 (Dec 14, Dec 15) point at the gate instead. The edit needs Sreeram's approval in the PR. The later rows (Dec 31 to Apr 30) assumed a Dec 15 launch and are left as they are, pending his call.
+  - The launch total is 38: the 36 counted until now plus T-035 (time and memory, target 4) and T-036 (no network in CI, target 5), which the gate needs and which sat after launch. `docs/PROGRESS.md` carries the gate checklist.
+  - Gate items with no task yet, proposed and not added (each touches CI or the task list, so Sreeram approves): a coverage check for target 7, a dependency-count check for target 9, a clean-install check on Node 22, 24 and 26 (this adds a Node 26 leg to CI), and recall and publication in T-050's done-when.
+  - Still showing Dec 15 and not edited here, because each needs his approval: `README.md` (public), `CLAUDE.md` line 3, `.claude/skills/checkpoint/SKILL.md` line 14, `docs/WORKFLOW.md` line 31, `docs/ARCHITECTURE.md` line 13.
+
 ## ADR-033 · Up to three PRs in review for now; two waivers; dates don't drive work (2026-12-08, Sreeram)
 
 - **Context:** two PRs sat in review (#37, #45), so `CLAUDE.md`'s limit of one building and one in review left nothing to start.
@@ -64,6 +86,8 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ## ADR-026 · Keep Dec 15; the Dec 10 decision point (2026-12-05)
 
+- **Superseded by ADR-034 (2026-12-11):** the Dec 15 date, the Dec 10 decision point and the fallback no longer apply. The record below stands as history.
+
 - **Context:** on 2026-12-05, 18 of 35 launch tasks were done with 10 days to launch, at about 1.2 tasks a day against the 1.7 needed. Sreeram was offered two options: run both sessions in parallel and defer T-011 and T-012 if still behind on Dec 8, or move launch to Dec 22. Source files are hostile input, and the AST rules (T-022, T-023) can't ship until the parse can be stopped when it runs away.
 - **Decision (Sreeram, 2026-12-05):**
   - **Launch stays Tuesday, Dec 15.** Both sessions work in parallel: session 2 builds T-021, then T-021b (parse in a killable process), then T-022 and T-023; session 1 builds T-015b, T-016, T-020, T-019 and T-032.
@@ -91,6 +115,8 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 - **Consequences:** T-015b raises discovery's cap to 16 MiB for the known lockfile names (the parser accepts up to 16 MiB; discovery stops at 1 MiB). T-016 returns the same `LockedPackage`. T-019 wires the reader into `scan()`. T-020 reads `line`, `direct` and `hasInstallScript`, and decides on workspace install scripts. Three ideas that touch CI or review configuration are logged in REVIEW-QUEUE, not acted on.
 
 ## ADR-024 · Launch moves to Tuesday, Dec 15, with the full scope (2026-11-30)
+
+- **The Dec 15 date is superseded by ADR-034 (2026-12-11):** launch waits for the gate, not a date. The full-scope decision stands.
 
 - **Context:** ADR-013 set launch for Tuesday, Dec 8 and the validation checkpoint for Dec 7. ADR-017 (2026-11-23) made Dec 15 the fallback: if the pace stayed more than 3 days behind, propose moving launch rather than cutting validation. PROGRESS (2026-11-26) recorded the pace at about 1 task a day against the 1.7 needed.
 - **Decision (Sreeram, 2026-11-30, confirmed 2026-12-01):** launch moves to Tuesday, Dec 15, 2026 (the ADR-017 fallback). The full scope stays and no quality is cut: the catalog is not trimmed to ten changes, and validation on 10 public repositories still comes first. The validation checkpoint moves from Dec 7 to Dec 14. This supersedes the dates, not the scope decisions, in ADR-013.
