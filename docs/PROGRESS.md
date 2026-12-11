@@ -118,6 +118,13 @@ One row per finished task. Size: S (under 1 session), M (1–2 sessions), L (3+)
 
 Sreeram's notes and each session's summary. Newest first.
 
+### 2026-12-12 · #37 passes Opus; #45 merged with main; T-020 and T-032 approved
+
+- **#37 (T-016):** CodeRabbit's second and third rounds are fixed (a plain `<<` key, escapes in keys, a tab before a comment or after a colon, extra spaces in a compact mapping, a dependency with no `version`, a version 9 top-level block ignored with a warning). Every refusal is one warning that names the lockfile, the reason and what to do (Sreeram's condition). Opus: PASS (reviewed 77f1f87e10a6510597a758e9b18e4d389492b42c), 298 tests, 528 changed source lines (approved). One more CodeRabbit request after 04:34 IST, merge after it reviews that head, later findings to REVIEW-QUEUE (third-round rule). Accepted for v0.1.0: a key pnpm double-quotes with an escape refuses the whole lockfile, with a warning (logged).
+- **#45 (T-021b):** session 1 merged `main` into the branch (`3c48552`; only `docs/DECISIONS.md` conflicted, ADR-028 against ADR-030 and ADR-031; session 2 stays off #45). Its own non-docs changes against main are unchanged (1,173 lines); a Sonnet review of the merge and CodeRabbit's first review of #45 are pending.
+- **Approved by Sreeram:** T-020's second signal is `allowBuilds` (dropping the `package.json` location), provided its PR cites the official pnpm docs URL that says so. Session 2 builds T-032, including the `packages/cli` format change and `ajv` as a test-only dev dependency; session 1 records the DECISIONS entry from that PR's "For Sreeram" section when it opens.
+- **#40 not merged:** Sreeram approved it only if its diff is unchanged from the two edits he approved on Dec 6. `checkpoint/SKILL.md` line 14 is unchanged; `next/SKILL.md` was redrafted after the approval (the PR body says so), so the diff was shown to him.
+
 ### 2026-12-11 · ADR-034: the launch gate replaces dates
 
 - Sreeram: no launch date; v0.1.0 ships when it meets a quality gate. ADR-034 supersedes the Dec 15 date and the ADR-026 fallback (no `CHECK_SOURCE_FILES` flip; T-022, T-023, T-021c on the path; one builder at a time; CodeRabbit a gate again for parser PRs).
