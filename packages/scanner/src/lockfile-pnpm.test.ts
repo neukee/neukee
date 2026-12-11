@@ -383,6 +383,59 @@ describe("shapes of keys and versions", () => {
     expect(read(importer).packages[0]?.direct).toBe(true);
   });
 
+  it("reads requiresBuild as a sibling of the first field after a one-space colon", () => {
+    const text =
+      "lockfileVersion: '6.0'\npackages:\n  ? /a@1.0.0\n  : engines: {node: '>=1'}\n    requiresBuild: true\n";
+    const result = read(text);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.packages.map((p) => [p.name, p.hasInstallScript])).toEqual([["a", true]]);
+  });
+
+  // pnpm's loader merges only an implicit `<<` key; an explicit `? <<` is stored as a literal key
+  // (checked by the Opus review of 6b549b7 against @zkochan/js-yaml 0.0.9 in pnpm 10.28.0). Its value
+  // is then no field of the entry, so it hides nothing from the entry's own `requiresBuild`.
+  it("reads an explicit `? <<` key as a literal key, not a merge", () => {
+    const text =
+      "lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    ? <<\n    : requiresBuild: true\n  /b@1.0.0:\n    requiresBuild: true\n";
+    const result = read(text);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.packages.map((p) => [p.name, p.hasInstallScript])).toEqual([
+      ["a", false],
+      ["b", true],
+    ]);
+  });
+
+  // pnpm 9 writes the dependencies of a project under `importers` and none at the top, and its
+  // loader ignores a top-level block, so the reader does too, and says so.
+  it.each(["dependencies", "devDependencies", "optionalDependencies"])(
+    "ignores a top-level %s block in a version 9 file, with one warning",
+    (field) => {
+      const text = `lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      a:\n        specifier: 1.0.0\n        version: 1.0.0\n${field}:\n  b:\n    specifier: 1.0.0\n    version: 1.0.0\npackages:\n  a@1.0.0: {}\n  b@1.0.0: {}\n`;
+      const result = read(text);
+      expect(result.packages.map((p) => [p.name, p.direct])).toEqual([
+        ["a", true],
+        ["b", false],
+      ]);
+      expect(result.diagnostics).toEqual([
+        {
+          level: "warning",
+          file: "pnpm-lock.yaml",
+          message: expect.stringMatching(
+            /^This lockfile has a top-level dependency block \(line 8\), which the version 9 format doesn't have, so the scanner ignored it and took direct dependencies from importers only\. Regenerate .{12,}$/,
+          ),
+        },
+      ]);
+    },
+  );
+
+  it("reads a top-level dependencies block of version 6 as the root project's, with no warning", () => {
+    const text =
+      "lockfileVersion: '6.0'\ndependencies:\n  b:\n    specifier: 1.0.0\n    version: 1.0.0\npackages:\n  /b@1.0.0: {}\n";
+    const result = read(text);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.packages.map((p) => [p.name, p.direct])).toEqual([["b", true]]);
+  });
+
   it("reads a plain or single-quoted key with a backslash: pnpm writes one, and decodes nothing", () => {
     const text =
       "lockfileVersion: '6.0'\noverrides:\n  a\\b: 1\n  'c\\d': 2\npackages:\n  /a@1.0.0:\n    requiresBuild: true\n";
@@ -1027,6 +1080,36 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
       "a line under a closed empty map",
       `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0: {}\n      requiresBuild: ${SECRET}\n`,
     ],
+    // The first field of a compact mapping sets the column of its siblings; the reader counts two.
+    [
+      "a compact mapping after more than one space",
+      `lockfileVersion: '6.0'\npackages:\n  ? /a@1.0.0\n  :   engines: {node: ${SECRET}}\n      requiresBuild: true\n`,
+    ],
+    [
+      "a compact mapping after a space and a tab",
+      `lockfileVersion: '6.0'\npackages:\n  ? /a@1.0.0\n  : \tengines: {node: ${SECRET}}\n    requiresBuild: true\n`,
+    ],
+    // pnpm writes both fields of a dependency; one with no version would read as transitive.
+    [
+      "an importer's dependency with no version",
+      `${head}importers:\n  .:\n    dependencies:\n      a:\n        specifier: ${SECRET}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "an importer's first dependency with no version",
+      `${head}importers:\n  .:\n    dependencies:\n      a:\n        specifier: ${SECRET}\n      b:\n        specifier: 1.0.0\n        version: 1.0.0\npackages:\n  a@1.0.0: {}\n  b@1.0.0: {}\n`,
+    ],
+    [
+      "a dependency with no version, then the next project",
+      `${head}importers:\n  .:\n    dependencies:\n      a:\n        specifier: ${SECRET}\n  packages/app:\n    dependencies:\n      a:\n        specifier: 1.0.0\n        version: 1.0.0\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "a root dependency of version 6 with no version",
+      `lockfileVersion: '6.0'\ndependencies:\n  a:\n    specifier: ${SECRET}\npackages:\n  /a@1.0.0: {}\n`,
+    ],
+    [
+      "a dependency with no version at the end of the file",
+      `${head}importers:\n  .:\n    dependencies:\n      a:\n        specifier: ${SECRET}\n`,
+    ],
     [
       "a list indented less than the key it follows",
       `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    dev: false\n - ${SECRET}\n  /b@1.0.0:\n    requiresBuild: true\n`,
@@ -1128,6 +1211,16 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
       "an escape in an importer's version",
       `${head}importers:\n  .:\n    dependencies:\n      a:\n        version: "1.0.\\x30"\npackages:\n  a@1.0.0: {}\n`,
       /line 6 writes a project or its dependencies on one line, or a version the scanner can't read/,
+    ],
+    [
+      "extra space after a colon that starts a mapping",
+      `lockfileVersion: '6.0'\npackages:\n  ? /a@1.0.0\n  :   engines: {node: ${SECRET}}\n      requiresBuild: true\n`,
+      /line 4 has more than one space, or a tab, after the `:` that starts a mapping/,
+    ],
+    [
+      "a dependency with no version",
+      `${head}importers:\n  .:\n    dependencies:\n      a:\n        specifier: ${SECRET}\npackages:\n  a@1.0.0: {}\n`,
+      /line 5 declares a dependency with no version/,
     ],
     [
       "a line that is no key",

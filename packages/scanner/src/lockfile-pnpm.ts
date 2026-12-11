@@ -13,10 +13,12 @@ import { compare, isPackageName, type LockedPackage, type LockfileRead } from ".
  * quoted keys (and `? key` / `: value` pairs for keys over 1024 characters) and one-line values,
  * comments, and `- ` items. A YAML parser builds a node for every
  * token, which cost up to a kilobyte each, and eight million tokens in 16 MiB ran node out of
- * memory (ADR-029). Here every line is read once, nothing but the packages found is kept, and a
- * line that isn't in that form refuses the file. Never throws: anything unreadable becomes a
- * diagnostic that doesn't echo the file's content, because scanned files are hostile
- * (ARCHITECTURE §7).
+ * memory (ADR-029). Here every line is read once, with no tree, and a line that isn't in that form
+ * refuses the file. What it keeps is one record for each `packages` entry (also the ones it counts
+ * as unread) and for each dependency a project declares, then the distinct packages are sorted:
+ * memory and the sort follow the number of entries, on top of the linear scan. Never throws:
+ * anything unreadable becomes a diagnostic that doesn't echo the file's content, because scanned
+ * files are hostile (ARCHITECTURE §7).
  */
 
 /** Characters, not bytes; discovery caps bytes before the text gets here. */
@@ -72,11 +74,15 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
   const keys: string[] = []; // the keys above the current line
   const indents: number[] = []; // and where each one is written
   const entries: Entry[] = [];
-  const declared: { alias: string; version: string }[] = [];
+  const declared: { alias: string; version: string; root: boolean }[] = [];
   let versionText: string | undefined;
   let packagesSeen = false;
   let packagesUnreadable = false;
   let oneLineAt = 0; // the first line that writes one inline: refused after the version check, so pnpm 7 gets its advice
+  let noVersionAt = 0; // the first dependency that closes with no `version`, likewise
+  let rootBlockAt = 0; // the first top-level dependency block, which version 9 doesn't have
+  let waiting = 0; // the line of a dependency whose `version` hasn't been seen yet, and its depth
+  let waitingDepth = 0;
   let current: Entry | undefined; // the `packages` entry whose lines are being read
   // Lines from this indentation on belong to the value of the previous key (a block scalar, a
   // folded string, the fields of a `- ` item), not to the structure.
@@ -126,10 +132,17 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
         return invalid(`line ${lineNumber} should be the \`: value\` of the \`? key\` above it`);
       }
       expectColon = undefined;
-      s = s.slice(1).trimStart();
+      const after = s.slice(1);
+      s = after.trimStart();
       const rest = inlineValue(s).kind;
       if (rest === "empty-map") closedMap = indent;
       if (rest === "none" || rest === "empty-map") continue; // nothing, a comment or `{}`
+      // The first field's column sets its siblings'; the reader counts one space (pnpm writes one).
+      if (after.length - s.length !== 1) {
+        return invalid(
+          `line ${lineNumber} has more than one space, or a tab, after the \`:\` that starts a mapping`,
+        );
+      }
       indent += 2;
     }
     if (s === "-" || s.startsWith("- ")) {
@@ -191,6 +204,11 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       return invalid(`line ${lineNumber} has a double-quoted key with a backslash`);
     }
 
+    // A dependency block ends at the next line that isn't deeper than the dependency's own key.
+    if (waiting > 0 && depth <= waitingDepth) {
+      noVersionAt ||= waiting;
+      waiting = 0;
+    }
     if (depth === 1 && key === "lockfileVersion") {
       versionText = inline.kind === "scalar" ? inline.text : undefined;
     } else if (depth === 1 && key === "packages") {
@@ -220,6 +238,7 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       // pnpm writes `importers`, each project and each dependency field as a block (`{}` when
       // empty). One written inline would have its dependencies read as transitive.
       const written = inline.kind === "none" || inline.kind === "empty-map";
+      if (depth === 1 && DECLARATIONS.includes(key)) rootBlockAt ||= lineNumber;
       if (
         !written &&
         ((depth === 1 && key === "importers") ||
@@ -232,12 +251,19 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
         // pnpm 6 and 9 write each dependency as a block; one on a line (pnpm 7 does) would be
         // read as transitive.
         if (depth === at + 2 && inline.kind !== "none") oneLineAt ||= lineNumber;
+        if (depth === at + 2 && inline.kind === "none") {
+          waiting = lineNumber; // pnpm writes a `version` for each; one without would read as transitive
+          waitingDepth = depth;
+        }
         if (depth === at + 3 && key === "version") {
+          waiting = 0;
           // A version that isn't one scalar on its line (a block scalar, a flow value), or that has
           // a backslash (pnpm decodes an escape in a double-quoted one), can't be read: the
           // dependency would come out transitive.
           if (inline.kind !== "scalar" || inline.text.includes("\\")) oneLineAt ||= lineNumber;
-          else if (alias !== undefined) declared.push({ alias, version: inline.text });
+          else if (alias !== undefined) {
+            declared.push({ alias, version: inline.text, root: top !== "importers" });
+          }
         }
       }
     }
@@ -255,6 +281,7 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
   if (skipping || expectColon !== undefined) {
     return invalid("the file ends inside the environment document or after a `? key`");
   }
+  if (waiting > 0) noVersionAt ||= waiting;
 
   const version = majorVersion(versionText);
   if (version !== 6 && version !== 9) {
@@ -270,12 +297,15 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       `line ${oneLineAt} writes a project or its dependencies on one line, or a version the scanner can't read`,
     );
   }
+  if (noVersionAt > 0) return invalid(`line ${noVersionAt} declares a dependency with no version`);
   const signal: Pick<LockfileRead, "noInstallScriptFlag"> =
     version === 9 ? { noInstallScriptFlag: true } : {};
   if (packagesUnreadable) return fail("has a packages section that isn't a list of entries");
 
+  // pnpm 9 writes no project at the top, and its loader ignores one: only importers declare.
+  const used = version === 9 ? declared.filter((d) => !d.root) : declared;
   const direct = new Set<string>();
-  for (const { alias, version: resolved } of declared) {
+  for (const { alias, version: resolved } of used) {
     const install = importedInstall(alias, resolved);
     if (install !== undefined) direct.add(`${install.name}@${install.version}`);
   }
@@ -306,6 +336,13 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
   }
 
   const diagnostics: Diagnostic[] = [];
+  if (used.length < declared.length) {
+    diagnostics.push({
+      level: "warning",
+      message: `This lockfile has a top-level dependency block (line ${rootBlockAt}), which the version 9 format doesn't have, so the scanner ignored it and took direct dependencies from importers only.${REWRITE}`,
+      file: file.path,
+    });
+  }
   if (unread > 0) {
     diagnostics.push({
       level: "warning",
