@@ -398,9 +398,6 @@ describe("shapes of keys and versions", () => {
       "  /barely@1.0.0:",
       "    deprecated: some text",
       "     requiresBuild: true",
-      "  /listed@1.0.0:",
-      "  - version: 5.0.0",
-      "    requiresBuild: true",
       "  /quoted@1.0.0:",
       "    requiresBuild: 'true'",
       "  /false@1.0.0:",
@@ -420,7 +417,6 @@ describe("shapes of keys and versions", () => {
       scalar: false,
       folded: false,
       barely: false,
-      listed: false,
       quoted: false,
       false: false,
       plain: true,
@@ -840,6 +836,22 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     [
       "a quote that never closes in the value of an explicit key",
       `lockfileVersion: '6.0'\npackages:\n  ? /a@1.0.0\n  : '${SECRET}\n`,
+    ],
+    [
+      "a list under an importer's dependencies",
+      `${head}importers:\n  .:\n    dependencies:\n      - ${SECRET}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "a list under an importer's project",
+      `${head}importers:\n  .:\n    - ${SECRET}\npackages:\n  a@1.0.0: {}\n`,
+    ],
+    [
+      "a list under the root dependencies of version 6",
+      `lockfileVersion: '6.0'\ndependencies:\n  - ${SECRET}\npackages:\n  /a@1.0.0: {}\n`,
+    ],
+    [
+      "a list as the value of a package entry",
+      `${head}packages:\n  a@1.0.0:\n  - version: ${SECRET}\n    requiresBuild: true\n`,
     ],
     [
       "a list indented less than the key it follows",

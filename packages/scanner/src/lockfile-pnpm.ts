@@ -124,12 +124,17 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       indent += 2;
     }
     if (s === "-" || s.startsWith("- ")) {
-      // A list that no key owns, or that `packages` or `importers` would own: either is a file
-      // whose packages or direct dependencies would be missed without a word. So is a list
-      // written to the left of the key it follows: its lines would be skipped as the list's.
+      // A list is refused where pnpm never writes one and a missed line would cost a finding: with
+      // no key to own it, as the value of `packages` or of one of its entries, or anywhere under
+      // `importers` or a version 6 root project's dependencies (its dependencies would be read as
+      // transitive). One written to the left of the key it follows is refused too: its lines
+      // would be skipped as the list's.
+      const first = keys[0];
       if (
-        keys.length === 0 ||
-        (keys.length === 1 && (keys[0] === "packages" || keys[0] === "importers")) ||
+        first === undefined ||
+        (first === "packages" && keys.length < 3) ||
+        first === "importers" ||
+        DECLARATIONS.includes(first) ||
         (indents[indents.length - 1] ?? 0) > indent
       )
         return fail(INVALID);
