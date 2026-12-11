@@ -4,7 +4,7 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
 
 ## Resume here
 
-- **Last updated:** 2026-12-11 (session 1).
+- **Last updated:** 2026-12-11 (session 1, later).
 - **Start next session with:** `git status`, then `/status`. If `main` doesn't hold this section yet, read it on `docs-sync/2026-12-08` (its PR holds ADR-034).
 - **Branches and worktrees:** `main` at `d60c10d`. Under `../neukee-wt/`:
   - `docs-sync` on `docs-sync/2026-12-08`: the wrap and ADR-034. Pushed; its PR opens next.
@@ -14,14 +14,15 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
   - `t-011` (`t-011-dockerfile-sources`, `d60c10d`): created, nothing written; parked while another task builds.
   - `t-020` (`t-020-native-addons`, `6430c1c`): local only, stacked on #37.
   - `claude-skills` (PR #40). Dependabot #42 to #44 are open and untouched.
-- **Last finished:** #46 (`e7d157e`, the T-050 answer key) and #39 (`d60c10d`, docs). MVP: 21 of 38 launch tasks done (55%). The total was 36 until ADR-034 added T-035 and T-036, which the gate needs.
-- **Direction (Sreeram, 2026-12-11, ADR-034):** no launch date; v0.1.0 ships when the launch gate below is met. No `CHECK_SOURCE_FILES` flip; T-022, T-023 and T-021c are on the path. One builder at a time. CodeRabbit is a gate again for parser PRs.
+- **Last finished:** #46 (`e7d157e`, the T-050 answer key) and #39 (`d60c10d`, docs). MVP: 21 of 42 launch tasks done (50%). The total was 36 until ADR-034 added T-035, T-036, T-005e, T-061, T-062 and T-063, which the gate needs (Sreeram confirmed 38, then approved the other four).
+- **Direction (Sreeram, 2026-12-11, ADR-034; approvals later the same day are in the ADR):** no launch date; v0.1.0 ships when the launch gate below is met. No `CHECK_SOURCE_FILES` flip; T-022, T-023 and T-021c are on the path. One builder at a time. CodeRabbit is a gate again for parser PRs.
 - **Exact next step, in order (Sreeram's order):**
-  1. **#45** (T-021b): Opus `PASS (reviewed ff4b0d7)`, CI green. CodeRabbit is a gate: `@coderabbitai review` was requested on 2026-12-11 (the earlier request hit the rate limit). Merge when it has reviewed `ff4b0d7` and every thread is resolved. Tell session 2 first: `--delete-branch` removes its `t-021b` worktree (it says the worktree is clean).
-  2. **The wrap branch with ADR-034** (this PR). The BRIEF §7 edit needs Sreeram's approval. Merge `main` into it after #45 (both change `docs/DECISIONS.md`).
-  3. **#47** (docs: architecture-review prompt, T-060). Sonnet review of its head, then merge.
-  4. **#37** (T-016) before T-020 and T-019: four silent misses reproduced (REVIEW-QUEUE), the merge conflict in `docs/DECISIONS.md`, six open threads, CodeRabbit gate. Sreeram says go before the fixes.
-  5. **T-020** (open its PR after #37 merges; ADR-032), **T-019** after #37, **T-032** for session 2 (independent; one builder at a time), then **T-021c**, **T-022**, **T-023**. T-011 and T-012 are launch tasks not in Sreeram's order: where do they go?
+  1. **#45** (T-021b): Opus `PASS (reviewed ff4b0d7)`, CI green. CodeRabbit is a gate: `@coderabbitai review` requested on 2026-12-11. Merge when it has reviewed `ff4b0d7` and every thread is resolved. Tell session 2 first: `--delete-branch` removes its `t-021b` worktree.
+  2. **#48** (this PR, a draft): ADR-034, the gate, the Dec 15 references, `CLAUDE.md` line 3 and the checkpoint skill, which Sreeram reviews in one pass. Merge `main` into it after #45.
+  3. **#47** (docs: the architecture-review prompt, T-060).
+  4. **#37** (T-016), session 1, now approved: fix the four silent misses (tests first, Opus re-check, CodeRabbit gate), resolve the conflict with `main` in `docs/DECISIONS.md`, and resolve the threads. Foundational (Opus).
+  5. **T-020** (session 1): rebase on `main` after #37, ADR-032, the second pnpm signal (`onlyBuiltDependencies`, read in pnpm's official docs first, the finding names the signal), then its PR.
+  6. **T-032** is session 2's. Session 1 starts nothing new until T-032 is in review. Then **T-011** and **T-012**; **T-019** after #37 merges; then T-021c, T-022, T-023, T-005e, T-061, T-062, T-063.
 - **Standing instructions (Sreeram) not in CLAUDE.md:**
   - At the start of each task, say in one line whether it's foundational (Sreeram uses Opus) or routine (he switches to Sonnet).
   - Every catalog-entry PR summary gives the official source URL and the single sentence from it that justifies the rule.
@@ -30,25 +31,25 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
   - Claude in the chat works in parallel (Sreeram, 2026-11-27): T-050 prep (the answer-key list of 10 to 20 real repositories with merged Next 16 / Node 24 to 26 upgrades and what broke), official-source research for the remaining catalog rules, and first drafts of the launch docs. It doesn't touch `packages/` or open code PRs; its work lands in `docs/validation/` and `docs/research/` on its own branch. **Check it before use**: a catalog entry still needs the official source fetched and read here (CLAUDE.md), and a validation answer must be checked against the repository.
   - **Two Claude Code sessions (Sreeram, 2026-11-27).** Session 1 (this one) is the only one that edits `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/REVIEW-QUEUE.md` and `docs/DECISIONS.md`, and the only one that merges. Session 2 builds T-015 in its own worktree (`../neukee-wt/t-015`) and puts decisions, questions and follow-ups in its PR description under "For Sreeram"; session 1 records them. Files session 2 avoids: `packages/cli`, `catalog/`, `CLAUDE.md`, `.claude/`, `.github/`, and the root `package.json` and `pnpm-lock.yaml` except for the `fast-check` dev dependency (ADR-007).
 - **Blocked / waiting on Sreeram** (anything over 12 hours goes at the top of the message as "BLOCKED ON YOU"):
-  1. The BRIEF §7 edit in the wrap PR (ADR-034). Also: the later BRIEF rows (Dec 31 to Apr 30) assumed a Dec 15 launch; keep or shift?
-  2. The gate items with no task yet (ADR-034 Consequences): a coverage check (target 7), a dependency-count check (target 9), a clean `npx` install on Node 22, 24 and 26 (adds a Node 26 leg to CI), and recall and publication in T-050's done-when. Each touches CI or the task list.
-  3. Dates still showing Dec 15: `README.md` (public), `CLAUDE.md` line 3, `.claude/skills/checkpoint/SKILL.md`, `docs/WORKFLOW.md`, `docs/ARCHITECTURE.md`.
-  4. #37: fix the four reproduced findings (recommended: yes; the waiver was given at 416 lines and the fixes add to it).
-  5. PR #40 (`.claude/`): read the diff and say merge. T-020's second pnpm signal (pnpm 11 replaced `onlyBuiltDependencies`). T-005e (the Windows read-outside-root test has failed at least six times; it bears on gate item 5). Dependabot #42 to #44; the nine dev-only `pnpm audit` advisories (GitHub lists seven, all dev-scope); `CLAUDE.md` "Merging" against ADR-030 and ADR-034.
-- **Next dated checkpoint:** none. The launch gate replaces the dates (ADR-034). 17 launch tasks remain.
+  1. Review #48 in one pass (it holds the Dec 15 edits to `README.md`, `CLAUDE.md` and the checkpoint skill).
+  2. PR #40 (`.claude/`): the diff was pasted in the chat on 2026-12-11; his decision is open. Its line 14 change clashes with #48's, so #40 is rebased after #48 merges.
+  3. Dependabot #42 to #44: the details were given on 2026-12-11 (runtime: only #44, `oxc-parser`); his decision is open.
+  4. `CLAUDE.md` "Merging" against ADR-030 and ADR-034: the texts were quoted on 2026-12-11; his decision is open.
+  5. The nine dev-only `pnpm audit` advisories (GitHub lists seven, all dev-scope).
+- **Next dated checkpoint:** none. The launch gate replaces the dates (ADR-034). 21 launch tasks remain of 42.
 
 ## Dated checkpoints
 
 From `docs/BRIEF.md` §7. `/checkpoint` updates the status column.
 
-| Date       | Must be true                                                                                                                                                                                                | Status                                                                 |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| (no date)  | **Launch gate (ADR-034):** every SPEC-SCANNER target; T-050 and T-051 with precision and recall published; zero crashes or hangs; sourced catalog; clean reports; clean `npx` install on Node 22, 24 and 26 | replaces the Dec 10, Dec 14 and Dec 15 rows (2026-12-11); status below |
-| 2026-12-31 | 15–20 discovery calls; engine core end to end; E-001 competitive spike done                                                                                                                                 | not started                                                            |
-| 2027-01-31 | At least 2 paid audits                                                                                                                                                                                      | not started                                                            |
-| 2027-02-28 | Precision good enough that design partners keep the check on                                                                                                                                                | not started                                                            |
-| 2027-03-31 | At least 2 paid pilots; security review done                                                                                                                                                                | not started                                                            |
-| 2027-04-30 | Three revenue streams live; UpgradeBench published                                                                                                                                                          | not started                                                            |
+| Date              | Must be true                                                                                                                                                                                                | Status                                                                 |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| (no date)         | **Launch gate (ADR-034):** every SPEC-SCANNER target; T-050 and T-051 with precision and recall published; zero crashes or hangs; sourced catalog; clean reports; clean `npx` install on Node 22, 24 and 26 | replaces the Dec 10, Dec 14 and Dec 15 rows (2026-12-11); status below |
+| launch + 2 weeks  | 15–20 discovery calls; engine core end to end; E-001 competitive spike done                                                                                                                                 | not started                                                            |
+| launch + 7 weeks  | At least 2 paid audits                                                                                                                                                                                      | not started                                                            |
+| launch + 11 weeks | Precision good enough that design partners keep the check on                                                                                                                                                | not started                                                            |
+| launch + 15 weeks | At least 2 paid pilots; security review done                                                                                                                                                                | not started                                                            |
+| launch + 19 weeks | Three revenue streams live; UpgradeBench published                                                                                                                                                          | not started                                                            |
 
 ## Current state
 
@@ -61,14 +62,14 @@ From `docs/BRIEF.md` §7. `/checkpoint` updates the status column.
 
 Status on 2026-12-11. The gate is met when every row is met.
 
-| #   | Gate item                                                             | Status                                                                                                                                                                             | What closes it                                                     |
-| --- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| 1   | All ten SPEC-SCANNER targets                                          | none measured by the means the spec names; 3, 8 and 9 look met by inspection; see the table below                                                                                  | T-035, T-036, T-050, T-051, T-054, and the missing checks          |
-| 2   | T-050 and T-051 done; precision and recall published, misses included | not started. The answer key (17 repositories, verified, base commits pinned) is merged (#46). T-050's done-when covers precision only                                              | T-050, T-051; add recall and publication to T-050 (needs approval) |
-| 3   | Zero crashes or hangs on the validation corpus and the crash payloads | not met. The ten payloads are fixtures (#35) and run in a child process on #45 (Opus PASS, unmerged); `scan()` doesn't parse until it merges; no total time budget; corpus not run | #45, T-021c, T-050                                                 |
-| 4   | Every catalog entry has an official source URL                        | holds for the 4 entries on `main` (read on 2026-12-11), each with positive and negative fixture folders; T-020's entry is on its branch                                            | each catalog PR gives the URL (standing rule)                      |
-| 5   | No absolute paths, secrets or contents in reports                     | enforced by tests on each detector's output; no check across a real corpus yet; T-005e may read outside the root on Windows                                                        | a report scan over the T-050 corpus; T-005e                        |
-| 6   | Clean `npx` install on Node 22, 24 and 26                             | not started. Nothing is published, CI has no Node 26 leg and no pack-and-`npx` test                                                                                                | T-053 dry run plus a new check (needs approval)                    |
+| #   | Gate item                                                             | Status                                                                                                                                                                             | What closes it                                                                |
+| --- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 1   | All ten SPEC-SCANNER targets                                          | none measured by the means the spec names; 3, 8 and 9 look met by inspection; see the table below                                                                                  | T-035, T-036, T-050, T-051, T-054, T-061, T-062 (approved 2026-12-11)         |
+| 2   | T-050 and T-051 done; precision and recall published, misses included | not started. The answer key (17 repositories, verified, base commits pinned) is merged (#46).                                                                                      | T-050 (its done-when now includes recall and publication), T-051              |
+| 3   | Zero crashes or hangs on the validation corpus and the crash payloads | not met. The ten payloads are fixtures (#35) and run in a child process on #45 (Opus PASS, unmerged); `scan()` doesn't parse until it merges; no total time budget; corpus not run | #45, T-021c, T-050                                                            |
+| 4   | Every catalog entry has an official source URL                        | holds for the 4 entries on `main` (read on 2026-12-11), each with positive and negative fixture folders; T-020's entry is on its branch                                            | each catalog PR gives the URL (standing rule)                                 |
+| 5   | No absolute paths, secrets or contents in reports                     | enforced by tests on each detector's output; no check across a real corpus yet; T-005e may read outside the root on Windows                                                        | a report check inside T-050; T-005e (on the launch path, approved 2026-12-11) |
+| 6   | Clean `npx` install on Node 22, 24 and 26                             | not started. Nothing is published, CI has no Node 26 leg and no pack-and-`npx` test                                                                                                | T-063 (approved 2026-12-11, with the Node 26 CI leg); T-053's dry run         |
 
 ## Launch targets
 
@@ -121,6 +122,7 @@ Sreeram's notes and each session's summary. Newest first.
 
 - Sreeram: no launch date; v0.1.0 ships when it meets a quality gate. ADR-034 supersedes the Dec 15 date and the ADR-026 fallback (no `CHECK_SOURCE_FILES` flip; T-022, T-023, T-021c on the path; one builder at a time; CodeRabbit a gate again for parser PRs).
 - Checked the gate against the repo (table above): coverage can't be measured (six timing tests fail under instrumentation); the dependency count is about 25; the catalog's four entries have sources and fixtures; no Node 26 leg in CI; T-035 and T-036 join the launch path (38 tasks, 21 done).
+- Later the same day Sreeram approved the four missing gate checks as tasks (T-061, T-062, T-063, and recall and publication in T-050), T-005e before launch, T-020's second signal (`onlyBuiltDependencies`), and the Dec 15 edits to `README.md`, `CLAUDE.md` line 3, the checkpoint skill, `WORKFLOW.md` and `ARCHITECTURE.md`, all in #48. The BRIEF's later rows now read launch + 2, 7, 11, 15 and 19 weeks. Launch total: 42 (21 done). Queue: #37's fixes and T-020, then T-011 and T-012; T-019 after #37; nothing new until T-032 is in review.
 - Opened #47 (the architecture-review prompt and T-060). Requested CodeRabbit on #45. Session 2 (`neukee-26`) was unreachable, so its brief for T-032 was written in the chat for Sreeram to paste.
 
 ### 2026-12-08 · #46 and #39 merged; waivers; #37 has open findings; #45 passes

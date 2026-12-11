@@ -329,7 +329,7 @@ Guardrails (Sreeram, 2026-11-23):
 - Depends on: T-033
 - Human review: yes (every finding is checked by hand)
 - Build: choose 10 public Next.js/Node repos of different sizes and package managers (criteria and list in `docs/VALIDATION.md`); run `/validate-repo` on each; mark every finding `confirmed`, `false-positive` or `unsure`.
-- Done when: precision is computed and recorded against target 1.
+- Done when: precision and recall are computed against the verified answer key (`docs/validation/answer-key.md`; recall is the share of the key's breaking changes the scanner reports) and recorded against target 1. The result is published in `docs/validation/` with every false positive and every miss listed. Every report from the run is checked for absolute paths, the home directory and file contents (launch gate item 5), and no run crashes or hangs (gate item 3). The recall threshold is proposed from this data and decided by Sreeram in an ADR (ADR-034); none is set before.
 
 ### T-051 · Fix what validation found
 
@@ -343,7 +343,7 @@ Guardrails (Sreeram, 2026-11-23):
 - Status: todo
 - Depends on: T-040
 - Human review: yes (a qualified person, not Claude alone)
-- Note: not a launch blocker (ADR-013). It reviews the packaged Action too, so it follows T-040, and it's due by Mar 31 (brief §7). It moves; it isn't cut.
+- Note: not a launch blocker (ADR-013). It reviews the packaged Action too, so it follows T-040, and it's due by launch + 15 weeks (brief §7). It moves; it isn't cut.
 - Build: checklist in `docs/SECURITY-REVIEW.md` (network, file writes, path traversal, symlinks, YAML and regex denial of service, dependency list, Action permissions, release signing, OpenSSF Scorecard results); external reviewer signs off. Actions are already SHA-pinned (ADR-007); confirm Dependabot keeps them current.
 - Done when: all items checked and the reviewer's notes are resolved.
 
@@ -364,13 +364,37 @@ Guardrails (Sreeram, 2026-11-23):
 - Build: README quickstart. A copy-paste GitHub workflow replaces the packaged Action at launch (ADR-013): it installs and runs the CLI, writes SARIF, and uploads it with GitHub's official SARIF upload action, pinned to a commit SHA (ADR-007), with `security-events: write` only for that job.
 - Done when: README quickstart works from a clean machine in 60 seconds; the copy-paste workflow runs once in a test repo and the findings appear in code scanning (manual check, noted in PROGRESS); every rule has a docs page generated from its catalog entry.
 
+### T-061 · Coverage step in CI, and the timing tests that pass under it
+
+- Status: todo (launch gate, target 7; ADR-034)
+- Depends on: T-033
+- Human review: no
+- Build: a CI step that runs `vitest --coverage` with a threshold of 85% lines on `packages/core` and `packages/scanner` (SPEC-SCANNER target 7), and fails below it. First, the six hostile-rule timing tests in `packages/scanner/src/gitignore.test.ts` that fail under `--coverage` (11 to 13 s against a 10 s bound, one at 5 s; REVIEW-QUEUE, 2026-12-11) are fixed so they pass with coverage on: bound the work in steps rather than seconds, or scale the bound when instrumented. They are never skipped, weakened or deleted (CLAUDE.md). Same family as T-038's Stryker finding; solving it once may serve both.
+- Done when: `pnpm exec vitest run --coverage` passes locally with the same tests; the CI step fails on a deliberately uncovered change and passes on `main`; the measured percentage is recorded in PROGRESS against target 7.
+
+### T-062 · Dependency-count check in CI
+
+- Status: todo (launch gate, target 9; ADR-034)
+- Depends on: T-033
+- Human review: no
+- Build: a CI step that counts the runtime packages a `@neukee/cli` install pulls in (`pnpm list --prod --depth Infinity`, deduplicated, without the workspace packages themselves) and fails at 40 or more (SPEC-SCANNER target 9). About 25 on 2026-12-11, counting the workspace packages.
+- Done when: the step passes on `main`, fails when a test branch adds enough dependencies, and PROGRESS records the count.
+
+### T-063 · Clean-install check on Node 22, 24 and 26
+
+- Status: todo (launch gate item 6; ADR-034; the CI change, including a Node 26 leg, is approved)
+- Depends on: T-033, T-033b
+- Human review: no
+- Build: a CI job that packs the packages, installs the CLI into an empty folder outside the workspace and runs it with `npx` on Node 22, 24 and 26 (on Linux and Windows, as the other legs do): `--version`, then a scan of a small fixture that must exit as documented and produce valid JSON. The install step may reach the registry in CI; the product code still never does (T-036 covers the scan). Actions stay pinned to commit SHAs (ADR-007).
+- Done when: the job passes on all legs from a clean checkout, and fails when a file the CLI needs at run time (for example the catalog, T-033b) is left out of the package.
+
 ### T-055 · Launch
 
 - Status: todo
-- Depends on: T-050, T-051, T-053, T-054
+- Depends on: T-050, T-051, T-053, T-054, T-035, T-036, T-005e, T-061, T-062, T-063 (every item of the launch gate, ADR-034)
 - Human review: yes (you press publish)
 - Build: trusted publishing can't do a package's first publish. Sreeram publishes v0.1.0 of each package once from his laptop with 2FA, then sets each package's trusted publisher (repo `neukee/neukee`, the release workflow) on npmjs.com and turns on "require 2FA and disallow tokens". Every later release goes through GitHub Actions.
-- Done when: v0.1.0 on npm with provenance, trusted publishing configured for every package, README live with the copy-paste workflow, launch post drafted (Show HN, LinkedIn, blog).
+- Done when: the launch gate of ADR-034 is met and its status table in `docs/PROGRESS.md` shows it; v0.1.0 on npm with provenance, trusted publishing configured for every package, README live with the copy-paste workflow, launch post drafted (Show HN, LinkedIn, blog).
 
 ## Phase 5 — Post-launch (first 2 weeks)
 
@@ -378,7 +402,7 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 
 ### T-005e · Windows: the opened-file check can return a file outside the root
 
-- Status: todo, post-launch (Sreeram, 2026-12-05, ADR-026), unless it turns out to be a skip or crash bug
+- Status: todo, **on the v0.1.0 path** (Sreeram, 2026-12-11, ADR-034; it was post-launch under ADR-026). At minimum, refuse an out-of-root path with a diagnostic
 - Depends on: T-005b
 - Human review: yes (security)
 - Build: foundational (Opus), security. `discovery-race.test.ts > does not return a file opened through an external directory symlink` failed on `verify (windows-latest, Node 24)` in three CI runs on 2026-12-04 (image `windows-2025-vs2026` 20261129.326.1, Node v24.22.3): `discoverFiles` returned the content of a file outside the root (`expected true to be false`). It passed on a rerun on another runner, on every Node 22 run, and on 2026-12-01 (image 20261123.321.1). Hypothesis, not confirmed: `readFileOnce` trusts `dev` and `ino` equality between the opened handle and `statSync(path)`, and on Windows two different files can compare equal; the race test reverts its swap before `realpathSync` runs. First step: a diagnostic run on a branch that prints `dev`, `ino`, size, `mtimeMs` and `birthtimeMs` of the inside and outside files on the Windows runner. Then make the check stronger than inode equality (more fields on Windows, or another way to know which file the handle is), keeping every existing race test.
@@ -492,7 +516,7 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 - Why this is not just a threshold (found 2026-12-06): the nightly mutation job has failed 13 of its last 14 runs, always in Stryker's initial test run. The first cause was T-033d (done). The second, reproduced locally with `pnpm exec stryker run --dryRunOnly`: once Stryker instruments `packages/scanner/src/gitignore.ts`, the hostile-rule matching tests run far slower and time out ("2,000 rules of many question marks", 5 s default, locally; the 60 s `reports once when the scan's matching budget runs out` test in `discovery.test.ts`, on CI). Stryker's own log recommends `ignoreStatic: true`, which would likely cut the run time sharply (a first full run is guessed at 25 to 60 minutes). Fix first, by tests and not by excluding the file: a per-test timeout that scales when Stryker runs them, or the same bounds measured in steps rather than seconds. A third (found by T-021b's Opus review, on a copy): Stryker's default type-check removal puts `// @ts-nocheck` at the top of fixture source files, which shifts line numbers (it fails `ast.test.ts` lines 485 and 491 on `main`); `disableTypeChecks: "packages/**/*.{js,ts}"` fixed it there (462 tests in 12 s, the mutation run in 1 min 6 s). Later causes may follow.
 - Done when: the nightly mutation job passes at 80%.
 
-## Phase 6 — Benchmark (by April 30, 2027)
+## Phase 6 — Benchmark (by launch + 19 weeks)
 
 ### T-056 · UpgradeBench
 
@@ -500,7 +524,7 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 - Depends on: T-033 (collection can start earlier)
 - Human review: yes (each regression is checked against its GitHub issue)
 - Build: `bench/` with 50 real upgrade regressions from public GitHub issues (Node.js and Next.js majors, pg, Prisma, undici, ioredis): the repo and commit, the upgrade, the issue link, and a reproduction test. A runner reports catch rates for: tests alone, the scanner, record/replay tools where runnable, and the engine once it exists.
-- Done when: 50 cases reproduce; results table published in `bench/README.md` (target: public by April 30, 2027).
+- Done when: 50 cases reproduce; results table published in `bench/README.md` (target: public by launch + 19 weeks).
 
 ## Phase 7 — Post-launch expansion (ADR-031; not launch scope)
 
@@ -572,5 +596,5 @@ Not counted in the launch total. Dates are targets and launch has none (ADR-034)
 
 ## Phase E — Engine (after launch; detailed later)
 
-- **E-001 Competitive spike (first):** in a small demo app, upgrade `pg` or `ioredis` by one major version and change behavior the tests don't assert. Run Tusk Drift's demo replay, Keploy and the Neukee approach (real database containers, no mock of the upgraded library). Record which tools catch the change. Due by Dec 31.
+- **E-001 Competitive spike (first):** in a small demo app, upgrade `pg` or `ioredis` by one major version and change behavior the tests don't assert. Run Tusk Drift's demo replay, Keploy and the Neukee approach (real database containers, no mock of the upgraded library). Record which tools catch the change. Due by launch + 2 weeks.
 - E-002 Recorder spike · E-003 Noise spike · E-004 Replay spike — see `docs/SPEC-ENGINE.md` §3. All: human review yes.

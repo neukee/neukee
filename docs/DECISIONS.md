@@ -20,11 +20,19 @@ One entry per decision that changes architecture, dependencies, schemas, targets
   - **One builder at a time, as `CLAUDE.md` says.** ADR-033 is not amended: up to three PRs may be in review. Session 2 keeps independent tasks in its own worktree.
   - **CodeRabbit is a gate again for parser PRs** (#45, #37, T-022, T-023): merge waits for its review of the head, when the free limit refills. ADR-030's skip rule still covers other PRs.
   - **Order:** #45; the wrap branch with this ADR; #47; then T-020, T-019 (after #37), T-032 (session 2), then T-021c, T-022 and T-023.
+- **Approved later the same day (Sreeram, 2026-12-11):**
+  - **The four missing gate checks become tasks** (CI change approved): T-061 (a coverage step; the six gitignore timing tests are fixed so they pass under `--coverage`, never skipped), T-062 (a dependency-count check), T-063 (a clean-install check with a Node 26 CI leg), and recall and publication added to T-050's done-when.
+  - **T-005e is fixed before v0.1.0**, at minimum by refusing out-of-root paths with a diagnostic. It joins the launch path.
+  - **T-020's second pnpm signal:** `onlyBuiltDependencies`, verified against pnpm's official documentation first, with the finding naming which signal fired. The wording guard in TASKS stands.
+  - **Dec 15 references** in `README.md`, `CLAUDE.md` line 3, the checkpoint skill, `docs/WORKFLOW.md` and `docs/ARCHITECTURE.md` now point at this gate; the BRIEF rows from Dec 31 to Apr 30 read "launch + N weeks".
+  - **Queue:** session 1 finishes #37's fixes and T-020, then T-011 and T-012, with T-019 after #37 merges; session 1 starts nothing new until T-032 (session 2) is in review.
+  - **The launch total of 38 is confirmed;** with T-005e, T-061, T-062 and T-063 it is 42.
 - **Consequences:**
-  - The dated checkpoints in `docs/BRIEF.md` §7 (Dec 14, Dec 15) point at the gate instead. The edit needs Sreeram's approval in the PR. The later rows (Dec 31 to Apr 30) assumed a Dec 15 launch and are left as they are, pending his call.
-  - The launch total is 38: the 36 counted until now plus T-035 (time and memory, target 4) and T-036 (no network in CI, target 5), which the gate needs and which sat after launch. `docs/PROGRESS.md` carries the gate checklist.
-  - Gate items with no task yet, proposed and not added (each touches CI or the task list, so Sreeram approves): a coverage check for target 7, a dependency-count check for target 9, a clean-install check on Node 22, 24 and 26 (this adds a Node 26 leg to CI), and recall and publication in T-050's done-when.
-  - Still showing Dec 15 and not edited here, because each needs his approval: `README.md` (public), `CLAUDE.md` line 3, `.claude/skills/checkpoint/SKILL.md` line 14, `docs/WORKFLOW.md` line 31, `docs/ARCHITECTURE.md` line 13.
+  - The dated checkpoints in `docs/BRIEF.md` §7 (Dec 14, Dec 15) point at the gate instead, and the later rows count from launch. Dec 15 plus whole weeks: Dec 31 is +2, Jan 31 +7, Feb 28 +11, Mar 31 +15, Apr 30 +19. The "Company goal for April 30, 2027" line is tied to Node 22's end of life, an external date, and is unchanged.
+  - The launch total is 42: the 36 counted until now, plus T-035 (time and memory, target 4), T-036 (no network in CI, target 5), T-005e, T-061, T-062 and T-063. `docs/PROGRESS.md` carries the gate checklist.
+  - `.claude/skills/checkpoint/SKILL.md` line 14 is also changed by PR #40 (to Dec 15 and Dec 14). This PR changes the same line to the gate wording, so #40 is rebased on `main` after this merges and drops that hunk.
+
+---
 
 ## ADR-033 · Up to three PRs in review for now; two waivers; dates don't drive work (2026-12-08, Sreeram)
 

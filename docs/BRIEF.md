@@ -96,15 +96,15 @@ We are the **independent verifier**. Tools like Dependabot, Renovate, coding age
 
 ## 7. Roadmap and dated checkpoints
 
-| Date       | Must be true                                                                                                                                                                                                   | If it isn't                                                   |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Gate       | The launch gate of ADR-034 is met: every SPEC-SCANNER target, validation with precision and recall published, zero crashes or hangs, sourced catalog, clean reports, clean `npx` install on Node 22, 24 and 26 | Keep building and measuring; any change to the gate is an ADR |
-| **v0.1.0** | **Scanner launched** when the gate is met (npm, README with copy-paste workflow, launch posts)                                                                                                                 | —                                                             |
-| Dec 31     | 15–20 discovery calls held; engine core runs end to end; E-001 competitive spike done                                                                                                                          | Move engine work back two weeks; keep selling                 |
-| Jan 31     | At least 2 paid audits                                                                                                                                                                                         | Rework the offer and price from what calls said               |
-| Feb 28     | Precision on validation apps is good enough that design partners keep the check on                                                                                                                             | April becomes scanner, audits and subscriptions only          |
-| Mar 31     | At least 2 paid pilots; security review done                                                                                                                                                                   | Keep pilots free one more month; fix what blocked payment     |
-| **Apr 30** | **Three revenue streams live; UpgradeBench published**                                                                                                                                                         | Raise money or keep bootstrapping on existing revenue         |
+| When          | Must be true                                                                                                                                                                                                   | If it isn't                                                   |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Gate          | The launch gate of ADR-034 is met: every SPEC-SCANNER target, validation with precision and recall published, zero crashes or hangs, sourced catalog, clean reports, clean `npx` install on Node 22, 24 and 26 | Keep building and measuring; any change to the gate is an ADR |
+| **v0.1.0**    | **Scanner launched** when the gate is met (npm, README with copy-paste workflow, launch posts)                                                                                                                 | —                                                             |
+| +2 weeks      | 15–20 discovery calls held; engine core runs end to end; E-001 competitive spike done                                                                                                                          | Move engine work back two weeks; keep selling                 |
+| +7 weeks      | At least 2 paid audits                                                                                                                                                                                         | Rework the offer and price from what calls said               |
+| +11 weeks     | Precision on validation apps is good enough that design partners keep the check on                                                                                                                             | April becomes scanner, audits and subscriptions only          |
+| +15 weeks     | At least 2 paid pilots; security review done                                                                                                                                                                   | Keep pilots free one more month; fix what blocked payment     |
+| **+19 weeks** | **Three revenue streams live; UpgradeBench published**                                                                                                                                                         | Raise money or keep bootstrapping on existing revenue         |
 
 After April (v1, only once pilots prove the catch rate): auto-merge policy, pg and Prisma hooks, MCP server for agents, compliance export, Behavior Confidence, reading other scanners' output. Later (v2): Postgres logical decoding, more ecosystems, a crowd-data product.
 
@@ -112,7 +112,7 @@ After April (v1, only once pilots prove the catch rate): auto-merge policy, pg a
 
 **Launch moved to Tuesday, Dec 15 (Sreeram, 2026-11-30, ADR-024):** the full scope stays and no quality is cut, so the ADR-017 fallback applies. The validation checkpoint moves from Dec 7 to Dec 14. The paragraph above is the record of the Dec 8 plan.
 
-**Launch gate replaces dates (Sreeram, 2026-12-11, ADR-034):** v0.1.0 ships when it meets the quality gate, not on a date. The Dec 14 and Dec 15 rows above and the paragraph before this one are history. The rows from Dec 31 on were set when launch was Dec 15 and are unchanged until Sreeram says how they move.
+**Launch gate replaces dates (Sreeram, 2026-12-11, ADR-034):** v0.1.0 ships when it meets the quality gate, not on a date. The Dec 14 and Dec 15 rows above and the paragraph before this one are history. The rows after launch count from launch (Sreeram, 2026-12-11): Dec 15 plus whole weeks was +2, +7, +11, +15 and +19 weeks. The company goal for April 30, 2027 is tied to Node 22's end of life and keeps its date.
 
 ## 8. When Claude must stop and ask Sreeram
 
