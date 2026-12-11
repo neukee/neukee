@@ -778,7 +778,7 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
   };
   const head = "lockfileVersion: '9.0'\n";
 
-  it.each([
+  const REFUSED: [string, string][] = [
     [
       "a merge conflict",
       `<<<<<<< HEAD\nlockfileVersion: '9.0'\n=======\n${SECRET}: x\n>>>>>>> branch\n`,
@@ -929,9 +929,102 @@ describe("bad input gives a diagnostic and never echoes the file", () => {
     ["an environment document that never ends", `---\n${head}${SECRET}: 1\n`],
     ["a document cut in a flow value", `${head}packages: {${SECRET}: [`],
     ["a quoted key glued to its value", `${head}packages:\n  '${SECRET}@1.0.0':x\n`],
-  ])("%s", (_, content) => {
+  ];
+
+  it.each(REFUSED)("%s", (_, content) => {
     const message = bad(content);
     expect(message).toMatch(/isn't in the form pnpm writes|packages section that isn't/);
+  });
+
+  // Refusals that aren't about the form of a line: size, depth, version and packages.
+  const chain = Array.from({ length: 17 }, (_, d) => `${" ".repeat(d)}k${d}:`).join("\n");
+  const OTHER_REFUSALS: [string, string][] = [
+    ["a lockfileVersion it doesn't read", "lockfileVersion: '5.4'\n"],
+    ["a lockfileVersion of pnpm 10 or later", "lockfileVersion: '10.0'\n"],
+    ["a file with no lockfileVersion", `# ${SECRET}\n`],
+    ["a packages section that is a list", `${head}packages: [${SECRET}, b]\n`],
+    [
+      "dependencies and no packages section",
+      `${head}importers:\n  .:\n    dependencies:\n      a:\n        specifier: 1.0.0\n        version: 1.0.0\n`,
+    ],
+    ["a file over 16 MiB", "a".repeat(16 * 1024 * 1024 + 1)],
+    ["keys nested too deeply", `${head}${chain}\n`],
+  ];
+
+  // The condition for merging T-016 (Sreeram, 2026-12-12): each refusal is a Diagnostic that names
+  // the lockfile, the reason and what to do; the lockfile's packages are never dropped without
+  // one, and nothing throws.
+  it.each([...REFUSED, ...OTHER_REFUSALS])(
+    "%s: one warning naming the lockfile, the reason and what to do, and no throw",
+    (_, content) => {
+      expect(() => read(content)).not.toThrow();
+      const result = read(content);
+      expect(result.packages).toEqual([]);
+      expect(result.diagnostics).toHaveLength(1);
+      const [diagnostic] = result.diagnostics;
+      expect(diagnostic?.level).toBe("warning");
+      expect(diagnostic?.file).toBe("pnpm-lock.yaml"); // the lockfile
+      // "This lockfile <reason>, so its packages weren't read. <what to do>"
+      const parts =
+        /^This lockfile (.{12,}), so its packages weren't read\. (Regenerate|Check|Run) .{12,}$/.exec(
+          diagnostic?.message ?? "",
+        );
+      expect(parts).not.toBeNull();
+      expect(JSON.stringify(result)).not.toContain(SECRET);
+    },
+  );
+
+  it.each([
+    ["a tab", `${head}packages:\n\t${SECRET}@1.0.0: {}\n`, /a tab indents line 3/],
+    [
+      "a line under a closed {}",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0: {}\n      requiresBuild: true\n`,
+      /line 4 is indented under a value that `\{\}` already closed/,
+    ],
+    [
+      "a list item with no key to own it",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    dev: false\n- ${SECRET}\n`,
+      /a list item on line 5 where pnpm writes none, or to the left of its key/,
+    ],
+    [
+      "an unclosed quote",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    requiresBuild: '${SECRET}\n`,
+      /line 4 has a quote that never closes, text after a quote, or an anchor, alias or tag/,
+    ],
+    [
+      "an alias",
+      `lockfileVersion: '6.0'\npackages:\n  /a@1.0.0:\n    requiresBuild: *${SECRET}\n`,
+      /line 4 has a quote that never closes, text after a quote, or an anchor, alias or tag/,
+    ],
+    [
+      "a line that is no key",
+      `${head}packages:\n  ${SECRET}\n`,
+      /line 3 isn't `key:` or `key: value`/,
+    ],
+    [
+      "a project written on one line",
+      `${head}importers:\n  .: {dependencies: {a: {version: ${SECRET}}}}\npackages:\n  a@1.0.0: {}\n`,
+      /line 3 writes a project or its dependencies on one line, or a version that isn't a single value/,
+    ],
+    [
+      "a file cut short in the environment document",
+      `---\n${head}${SECRET}: 1\n`,
+      /the file ends inside the environment document or after a `\? key`/,
+    ],
+  ])("says which refusal, and where: %s", (_, content, reason) => {
+    expect(bad(content)).toMatch(reason);
+  });
+
+  it("never throws on any prefix of a refused file, and refuses with the same shape", () => {
+    for (const [, content] of REFUSED) {
+      for (let end = 0; end <= content.length; end++) {
+        const result = read(content.slice(0, end));
+        expect(result.diagnostics.length).toBeLessThanOrEqual(1);
+        if (result.diagnostics.length === 1) {
+          expect(result.diagnostics[0]).toMatchObject({ level: "warning", file: "pnpm-lock.yaml" });
+        }
+      }
+    }
   });
 
   it("refuses an empty file, only blanks and comments, with the version it lacks", () => {

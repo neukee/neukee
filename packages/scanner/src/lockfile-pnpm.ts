@@ -32,8 +32,11 @@ const IDENTIFIER = String.raw`(?:0|[1-9]\d*|\d*[A-Za-z-][\dA-Za-z-]*)`;
 const SEMVER = new RegExp(
   String.raw`^v?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-${IDENTIFIER}(?:\.${IDENTIFIER})*)?(?:\+[\dA-Za-z-]+(?:\.[\dA-Za-z-]+)*)?$`,
 );
-const INVALID =
-  "isn't in the form pnpm writes (a merge conflict, a tab for indentation or a file cut short is the usual cause)";
+// What a person can do about a lockfile the scanner refuses. Every refusal is one warning that
+// names the lockfile (its `file`), the reason and one of these.
+const REWRITE =
+  " Regenerate it with pnpm install (pnpm 8 or later) and scan again, or check its packages by hand.";
+const BY_HAND = " Check its packages by hand.";
 
 /** What follows a key's colon on its line. */
 type Inline =
@@ -52,7 +55,7 @@ interface Entry {
 
 /** Reads the packages a pnpm-lock.yaml installs. */
 export function readPnpmLockfile(file: { path: string; content: string }): LockfileRead {
-  const fail = (reason: string, hint = ""): LockfileRead => ({
+  const fail = (reason: string, hint = REWRITE): LockfileRead => ({
     packages: [],
     diagnostics: [
       {
@@ -62,7 +65,7 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       },
     ],
   });
-  if (file.content.length > MAX_CHARS) return fail("is larger than 16 MiB");
+  if (file.content.length > MAX_CHARS) return fail("is larger than 16 MiB", BY_HAND);
   // A byte order mark adds no line, so positions below don't need to know of it.
   const text = file.content.charCodeAt(0) === 0xfeff ? file.content.slice(1) : file.content;
 
@@ -73,7 +76,7 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
   let versionText: string | undefined;
   let packagesSeen = false;
   let packagesUnreadable = false;
-  let oneLineDependency = false; // refused after the version check, so pnpm 7 gets its advice
+  let oneLineAt = 0; // the first line that writes one inline: refused after the version check, so pnpm 7 gets its advice
   let current: Entry | undefined; // the `packages` entry whose lines are being read
   // Lines from this indentation on belong to the value of the previous key (a block scalar, a
   // folded string, the fields of a `- ` item), not to the structure.
@@ -83,6 +86,8 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
   let skipping = false; // inside the environment document pnpm 11 may write first
 
   let lineNumber = 0;
+  // The reason names the line (the Diagnostic has no line field) and never echoes its content.
+  const invalid = (what: string) => fail(`isn't in the form pnpm writes (${what})`);
   for (let start = 0; start <= text.length; ) {
     // A line ends at LF, CR LF or a lone CR, as in YAML; counting is the same for all three.
     let end = start;
@@ -104,17 +109,22 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
     let indent = 0;
     while (line.charCodeAt(indent) === 32) indent++;
     let s = line.slice(indent);
-    if (s.charCodeAt(0) === 9 && s.trim() !== "") return fail(INVALID); // a tab can't indent
+    if (s.charCodeAt(0) === 9 && s.trim() !== "")
+      return invalid(`a tab indents line ${lineNumber}`);
     if (s.trim() === "" || s.charCodeAt(0) === 35) continue; // blank, or a comment
     // `{}` closes on its own line, so a deeper line can't belong to it. Skipping it as the map's
     // value would hide a package or a `requiresBuild` without a word.
-    if (closedMap !== undefined && indent > closedMap) return fail(INVALID);
+    if (closedMap !== undefined && indent > closedMap) {
+      return invalid(`line ${lineNumber} is indented under a value that \`{}\` already closed`);
+    }
     closedMap = undefined;
     if (indent >= valueFrom) continue;
     valueFrom = Number.POSITIVE_INFINITY;
     if (expectColon !== undefined) {
       // The value of a `? key`: its first entry follows the colon, the rest are two columns in.
-      if (indent !== expectColon || !(s === ":" || s.startsWith(": "))) return fail(INVALID);
+      if (indent !== expectColon || !(s === ":" || s.startsWith(": "))) {
+        return invalid(`line ${lineNumber} should be the \`: value\` of the \`? key\` above it`);
+      }
       expectColon = undefined;
       s = s.slice(1).trimStart();
       const rest = inlineValue(s).kind;
@@ -136,7 +146,9 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
         DECLARATIONS.includes(first) ||
         (indents[indents.length - 1] ?? 0) > indent
       )
-        return fail(INVALID);
+        return invalid(
+          `a list item on line ${lineNumber} where pnpm writes none, or to the left of its key`,
+        );
       valueFrom = indent + 1;
       continue;
     }
@@ -150,13 +162,19 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
       parsed = readKeyLine(s);
     }
     // A value read as "no flag" because its quote never closed would hide an install script.
-    if (parsed === undefined || parsed.inline.kind === "invalid") return fail(INVALID);
+    if (parsed === undefined) return invalid(`line ${lineNumber} isn't \`key:\` or \`key: value\``);
+    if (parsed.inline.kind === "invalid") {
+      return invalid(
+        `line ${lineNumber} has a quote that never closes, text after a quote, or an anchor, alias or tag`,
+      );
+    }
 
     while (indents.length > 0 && (indents[indents.length - 1] ?? 0) >= indent) {
       indents.pop();
       keys.pop();
     }
-    if (keys.length === 0 && indent > 0) return fail(INVALID);
+    if (keys.length === 0 && indent > 0)
+      return invalid(`line ${lineNumber} is indented with no key above it`);
     if (keys.length >= MAX_DEPTH) return fail("is nested more deeply than a pnpm lockfile is");
     const { key, inline } = parsed;
     const depth = keys.length + 1;
@@ -197,16 +215,16 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
           (top === "importers" && depth === 2) ||
           (depth === at + 1 && DECLARATIONS.includes(key)))
       ) {
-        oneLineDependency = true;
+        oneLineAt ||= lineNumber;
       }
       if (field !== undefined && DECLARATIONS.includes(field)) {
         // pnpm 6 and 9 write each dependency as a block; one on a line (pnpm 7 does) would be
         // read as transitive.
-        if (depth === at + 2 && inline.kind !== "none") oneLineDependency = true;
+        if (depth === at + 2 && inline.kind !== "none") oneLineAt ||= lineNumber;
         if (depth === at + 3 && key === "version") {
           // A version that isn't one scalar on its line (a block scalar, a flow value) can't be
           // read, and the dependency would come out transitive.
-          if (inline.kind !== "scalar") oneLineDependency = true;
+          if (inline.kind !== "scalar") oneLineAt ||= lineNumber;
           else if (alias !== undefined) declared.push({ alias, version: inline.text });
         }
       }
@@ -222,18 +240,24 @@ export function readPnpmLockfile(file: { path: string; content: string }): Lockf
     }
   }
 
-  if (skipping || expectColon !== undefined) return fail(INVALID); // cut short
+  if (skipping || expectColon !== undefined) {
+    return invalid("the file ends inside the environment document or after a `? key`");
+  }
 
   const version = majorVersion(versionText);
   if (version !== 6 && version !== 9) {
     return fail(
       "has a lockfileVersion the scanner doesn't read (it reads 6 and 9)",
       version !== undefined && version < 6
-        ? " pnpm 7 and older write lockfileVersion 5; run pnpm install with pnpm 8 or later to write a newer lockfile."
-        : "",
+        ? " Run pnpm install with pnpm 8 or later to write a newer lockfile (pnpm 7 and older write lockfileVersion 5), or check its packages by hand."
+        : BY_HAND,
     );
   }
-  if (oneLineDependency) return fail(INVALID);
+  if (oneLineAt > 0) {
+    return invalid(
+      `line ${oneLineAt} writes a project or its dependencies on one line, or a version that isn't a single value`,
+    );
+  }
   const signal: Pick<LockfileRead, "noInstallScriptFlag"> =
     version === 9 ? { noInstallScriptFlag: true } : {};
   if (packagesUnreadable) return fail("has a packages section that isn't a list of entries");
