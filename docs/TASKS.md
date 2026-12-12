@@ -484,6 +484,14 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 - Why this is not just a threshold (found 2026-12-06): the nightly mutation job has failed 13 of its last 14 runs, always in Stryker's initial test run. The first cause was T-033d (done). The second, reproduced locally with `pnpm exec stryker run --dryRunOnly`: once Stryker instruments `packages/scanner/src/gitignore.ts`, the hostile-rule matching tests run far slower and time out ("2,000 rules of many question marks", 5 s default, locally; the 60 s `reports once when the scan's matching budget runs out` test in `discovery.test.ts`, on CI). Stryker's own log recommends `ignoreStatic: true`, which would likely cut the run time sharply (a first full run is guessed at 25 to 60 minutes). Fix first, by tests and not by excluding the file: a per-test timeout that scales when Stryker runs them, or the same bounds measured in steps rather than seconds. A third (found by T-021b's Opus review, on a copy): Stryker's default type-check removal puts `// @ts-nocheck` at the top of fixture source files, which shifts line numbers (it fails `ast.test.ts` lines 485 and 491 on `main`); `disableTypeChecks: "packages/**/*.{js,ts}"` fixed it there (462 tests in 12 s, the mutation run in 1 min 6 s). Later causes may follow.
 - Done when: the nightly mutation job passes at 80%.
 
+### T-060 · Post-launch architecture review (3 passes)
+
+- Status: not started (after launch; not counted in the launch total)
+- Depends on: T-055
+- Human review: yes (Sreeram decides each item that changes core types, the schema, CI, permissions, dependencies, public CLI behavior, release scope or architecture)
+- Build: run the prompt in `docs/research/architecture-review-prompt.md`, in three passes. Cap each pass at the top 15 items; list the rest as one-line "later" entries. The output is a plan, not code: no implementation, no branches and no edits to other documents during a pass.
+- Done when: three plans exist, each ranked by the prompt's priority model, with exact acceptance criteria and compatibility constraints per item, and Sreeram has decided the items that need him.
+
 ## Phase 6 — Benchmark (by April 30, 2027)
 
 ### T-056 · UpgradeBench
