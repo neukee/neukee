@@ -247,14 +247,33 @@ Guardrails (Sreeram, 2026-11-23):
 - Build: lockfile versions 6, 7 (if present), 9; importers for workspaces.
 - Done when: fixtures for v6 and v9 parse to the same normalized structure as the npm fixture of the same dependencies; time and memory for a 16 MiB `pnpm-lock.yaml` (aliases capped) are measured and noted in the ADR, or the reader's cap is lowered and discovery's cap for that name matches it (T-015b made discovery pass `pnpm-lock.yaml` up to 16 MiB before any pnpm parser exists).
 
+### T-064 · Every finding says why, its source and the next step
+
+- Status: todo (launch gate item 7; ADR-035)
+- Depends on: T-003, T-033
+- Human review: no
+- Build: routine (Sonnet). The catalog loader requires `fix`. Every renderer (terminal, markdown, and SARIF's rule `help`) shows the message, the fix and the source for every finding.
+- Done when: every positive fixture of every catalog entry gives findings with a message that names the observed value and is not just the title, a non-empty `fix`, a `sourceUrl` on an official host, and a location or a message that says why there is none.
+- Tests: the loader rejects an entry without `fix` (fails before the change); one contract test runs over the whole catalog, so every later rule is held to it; render snapshots in every format.
+
 ### T-019 · Framework detection and rule matching
 
 - Status: todo
-- Depends on: T-016, T-003
+- Depends on: T-016, T-003, T-064
 - Human review: no
 - Build: Detect installed `next`, `react`, `react-dom`, `prisma`, `@prisma/client`, `express` versions (lockfile first, `package.json` fallback marked as "range only"). Implement matching from `docs/SPEC-SCANNER.md` §2.5. Yarn lockfiles are post-launch (ADR-013). A repo with `yarn.lock` gets a diagnostic saying Yarn lockfiles aren't supported yet, and its versions come from `package.json` as "range only".
 - **Done in T-020** (`nestsDeeperThan`, limit 100, on `t-020-native-addons`; it wires `readNpmLockfile` into `scan()`). Before wiring `readNpmLockfile` into `scan()`: add a linear nesting-depth check ahead of `JSON.parse`. A 16 MiB lockfile of nested brackets peaks near 1.25 GB in `JSON.parse` (session 2's measurement, confirmed by the T-015b Opus review); running out of heap kills the process instead of giving a Diagnostic. Real lockfiles are a few levels deep.
+- **T-066 follows this task** (ADR-035): versions become per package and `detected.frameworks` becomes lists, so don't build anything T-066 would have to undo.
 - Done when: a rule for Next 16 fires for a Next 15 project, not for a Next 16 project, and says "current version unknown" when undetectable.
+
+### T-066 · Monorepo: framework versions and rules per package
+
+- Status: todo (launch gate item 7; ADR-035)
+- Depends on: T-019
+- Human review: no
+- Build: foundational (Opus), matching logic. Each package gets its own framework versions; source rules apply only to files under a package whose version crosses the rule; the middleware rule looks at each Next.js app's root, not only the repository's. `detected.frameworks` values become lists of the distinct versions, like `detected.node` (a core type and schema change, approved). Scanning a subfolder reads no lockfile above it (the security model doesn't change): the report says so and advises scanning the workspace root.
+- Done when: in a pnpm workspace fixture with `apps/web` on Next 15, `apps/admin` on Next 16 and `packages/ui` with React only, a Next 16 rule fires for `apps/web` only, and the report lists every detected version.
+- Tests: an npm workspaces fixture and a `file:` link fixture; per-package `.nvmrc` files give no cross-package disagreement; each package's `next lint` script is read; a subfolder scan says why versions come from `package.json`.
 
 ### T-020 · Native addons: install-time builds (minimal)
 
@@ -294,7 +313,7 @@ Guardrails (Sreeram, 2026-11-23):
 ### T-022 · Next.js 16: synchronous request APIs
 
 - Status: todo
-- Depends on: T-021, T-021b, T-019
+- Depends on: T-021, T-021b, T-019, T-066
 - Human review: no
 - Build: detect `cookies()`, `headers()`, `draftMode()` from `next/headers` used without `await` or `use()`; `params`/`searchParams` props read without `await` in pages, layouts and route handlers.
 - Done when: positive fixture (6 cases) and negative fixture (awaited, `use()`, aliased import, unrelated `cookies` function) all behave correctly.
@@ -315,11 +334,69 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-032 · JSON and SARIF
 
-- Status: todo
+- Status: in progress (session 2, branch `t-032-json-sarif`; no PR yet)
 - Depends on: T-030, T-033 (adds `--format json` and `--format sarif` to the CLI)
 - Human review: no
 - Note: findings may have no `locations` (repo-wide). Check whether GitHub code scanning needs a location on every SARIF result; if it does, use a documented fallback (for example the manifest that declared the version). Set `run.columnKind: "utf16CodeUnits"` explicitly, to match the report's columns (ADR-011).
+- Later, additive (ADR-035): SARIF `partialFingerprints` from T-065's fingerprint.
 - Done when: JSON output validates against the schema; SARIF validates against the SARIF 2.1.0 schema (vendored copy) and uploads cleanly in a test repo (manual check, note it in PROGRESS).
+
+### T-067 · Exit codes and `--fail-on`, complete and pinned
+
+- Status: todo (launch gate item 7; ADR-035)
+- Depends on: T-032
+- Human review: no
+- Build: routine (Sonnet). Add `--fail-on info`, and `--strict`, which exits 1 when the scan was incomplete. Without `--strict` the summary says "Scan incomplete: N problems may hide findings". Exit codes are listed in `--help` and the README.
+- **Open point, settle before building (session 1, 2026-12-12):** the approved proposal counted an "error-level diagnostic" as incomplete, but a lockfile the reader refuses, which hides every dependency, is reported as a `warning`. So which diagnostics mean "something wasn't checked" must be defined first, and Sreeram decides (recommended: those diagnostics become `error`; no schema change).
+- Done when: a table test covers each severity × `--fail-on` level × format × `--output`.
+- Tests: each class of usage error exits 2; a forced internal error exits 3; an incomplete scan exits 0 without `--strict` and 1 with it; a test checks that the README's exit-code table matches `--help`.
+
+### T-068 · Targets: one supported list, and the default explained
+
+- Status: todo (launch gate item 7; ADR-035)
+- Depends on: T-032
+- Human review: no
+- Build: routine (Sonnet). One exported list, `node@22`, `node@24`, `node@26`, `next@15`, `next@16` (`node@22` is new), used by the CLI, `--help`, the README table, the error message and the report. The output says what each target checks, derived from the catalog (for example "next@15: no rules yet", "node@22: version declarations only").
+- Done when: every supported target runs end to end and appears in `Targets:`, and the default is marked.
+- Tests: `--target next@15` on a project without Next.js says so; the help text and the README equal the list; the per-target line changes when a rule is added to a fixture catalog.
+
+### T-069 · Quiet output when nothing is wrong
+
+- Status: todo (launch gate item 7; ADR-035)
+- Depends on: T-032
+- Human review: no
+- Build: routine (Sonnet). A clean terminal scan prints at most three lines: no findings, the targets, and a short clause on what isn't checked, so that a clean report never reads as "all clear for Node 26" (ADR-021, shortened for this case only). Today's full text moves behind `--verbose`. A clean markdown report is one line.
+- Done when: a clean scan is quiet in the terminal and markdown formats and exit codes are unchanged.
+- Tests: a clean-scan snapshot (say why it changed); a scan with a warning diagnostic still prints it; `--verbose` equals today's text; no colour with `--output`.
+
+### T-065 · Baseline: record known findings, fail only on new ones
+
+- Status: todo (launch gate item 7; ADR-035)
+- Depends on: T-032, T-064, T-069
+- Human review: no
+- Build: foundational (Opus): the baseline file is hostile input. `neukee baseline` writes `neukee-baseline.json` (a **format version field from day one**, sorted, LF); `neukee scan` applies it automatically or from `--baseline <file>`, and `--no-baseline` turns it off. A fingerprint is a SHA-256 of rule id, target, repo-relative file and the matched value or name, never the line number or file contents; the nth identical finding in a file counts separately. An entry may carry a `reason`. Hidden findings are counted (`stats.findingsSuppressed`, optional) and never affect the exit code; entries that no longer match are listed as removable.
+- Done when: after recording a baseline, a new finding exits 1 while the known ones are hidden and counted; fixing a known one reports a stale entry; a bad baseline never hides a finding.
+- Tests: a fingerprint survives line shifts and unrelated edits and changes when the file or rule differs; malformed, empty, huge (size cap), CRLF and unknown-version baselines each give one warning and apply nothing; absolute and traversal paths are ignored; output is byte-identical across runs and holds no file contents.
+
+## Phase 3 — GitHub Action (launch scope, ADR-035)
+
+### T-040 · GitHub Action: job summary, SARIF upload, `fail-on`
+
+- Status: todo (launch gate item 7; moved from post-launch by ADR-035)
+- Depends on: T-032, T-065, T-067, T-068, T-069
+- Human review: yes (permissions and supply chain; T-052 before launch)
+- Build: foundational (Opus). `packages/action` with `action.yml`: a composite action that runs the bundled CLI (esbuild, committed under `dist/`), writes the markdown report to the job summary and uploads SARIF with GitHub's `upload-sarif` action pinned to a commit SHA. Inputs `targets`, `fail-on`, `path`, `sarif`, `baseline`, `comment`. Permissions: `contents: read`; `security-events: write` only when `sarif: true`. No `pull_request_target` guidance. `validateReport` reads `schema/scan-report.v1.json` relative to its module, so if the bundle calls it, ship `schema/` next to the bundle and test that path.
+- Done when: on a test repository the job summary appears, SARIF shows in code scanning and the job fails only per `fail-on`. Before the first tag it runs with `uses: ./`.
+- Tests: a bundle test; a guard test that no scanner, CLI or core file calls the network; a manual run noted in PROGRESS.
+
+### T-040b · Pull-request summary comment
+
+- Status: todo (launch gate item 7; ADR-035)
+- Depends on: T-040
+- Human review: yes (permissions; T-052 before launch)
+- Build: foundational (Opus). The comment step is the only code in the project that calls the network (the GitHub API with the job's own token), it lives only in the Action, and `pull-requests: write` is needed only when `comment: true`. One sticky comment per pull request, found by a hidden marker and updated in place; capped under 65,536 characters with "N more" pointing to the job summary; skipped with a notice, never a failure, on fork pull requests or when the token can't write; a clean scan posts nothing but updates an existing Neukee comment to "No findings".
+- Done when: on a test repository a pull request gets one comment and a second push updates it.
+- Tests (with an injected `fetch`, the network stays blocked): create and update; truncation; fork skip; a 403 gives a notice; hostile text stays neutralised; a 1,000-finding report fits.
 
 ## Phase 4 — Validation and launch
 
@@ -329,7 +406,7 @@ Guardrails (Sreeram, 2026-11-23):
 - Depends on: T-033
 - Human review: yes (every finding is checked by hand)
 - Build: choose 10 public Next.js/Node repos of different sizes and package managers (criteria and list in `docs/VALIDATION.md`); run `/validate-repo` on each; mark every finding `confirmed`, `false-positive` or `unsure`.
-- Done when: precision and recall are computed against the verified answer key (`docs/validation/answer-key.md`; recall is the share of the key's breaking changes the scanner reports) and recorded against target 1. The result is published in `docs/validation/` with every false positive and every miss listed. Every report from the run is checked for absolute paths, the home directory and file contents (launch gate item 5), and no run crashes or hangs (gate item 3). The recall threshold is proposed from this data and decided by Sreeram in an ADR (ADR-034); none is set before.
+- Done when: precision and recall are computed against the verified answer key (`docs/validation/answer-key.md`; recall is the share of the key's breaking changes the scanner reports) and recorded against target 1. The result is published in `docs/validation/` with every false positive and every miss listed. Every report from the run is checked for absolute paths, the home directory and file contents (launch gate item 5), and no run crashes or hangs (gate item 3). The set holds at least two monorepos, and every output format (terminal, markdown, JSON, SARIF) is checked for absolute paths and file contents (ADR-035). The recall threshold is proposed from this data and decided by Sreeram in an ADR (ADR-034); none is set before.
 
 ### T-051 · Fix what validation found
 
@@ -341,9 +418,9 @@ Guardrails (Sreeram, 2026-11-23):
 ### T-052 · Security review
 
 - Status: todo
-- Depends on: T-040
+- Depends on: T-040b
 - Human review: yes (a qualified person, not Claude alone)
-- Note: not a launch blocker (ADR-013). It reviews the packaged Action too, so it follows T-040, and it's due by launch + 15 weeks (brief §7). It moves; it isn't cut.
+- Note: **before launch** (Sreeram, 2026-12-12, ADR-035; it was post-launch under ADR-013): the Action holds write permissions and has the project's only network call, so a person reviews it before v0.1.0.
 - Build: checklist in `docs/SECURITY-REVIEW.md` (network, file writes, path traversal, symlinks, YAML and regex denial of service, dependency list, Action permissions, release signing, OpenSSF Scorecard results); external reviewer signs off. Actions are already SHA-pinned (ADR-007); confirm Dependabot keeps them current.
 - Done when: all items checked and the reviewer's notes are resolved.
 
@@ -359,10 +436,10 @@ Guardrails (Sreeram, 2026-11-23):
 ### T-054 · Documentation
 
 - Status: todo
-- Depends on: T-033
+- Depends on: T-033, T-040b, T-065, T-067, T-068
 - Human review: no
-- Build: README quickstart. A copy-paste GitHub workflow replaces the packaged Action at launch (ADR-013): it installs and runs the CLI, writes SARIF, and uploads it with GitHub's official SARIF upload action, pinned to a commit SHA (ADR-007), with `security-events: write` only for that job.
-- Done when: README quickstart works from a clean machine in 60 seconds; the copy-paste workflow runs once in a test repo and the findings appear in code scanning (manual check, noted in PROGRESS); every rule has a docs page generated from its catalog entry.
+- Build: README quickstart, with the baseline, the exit codes, the targets and a workflow that uses `uses: neukee/neukee@v0` (ADR-035, which replaces ADR-013's copy-paste workflow), with each write permission only on the job that needs it.
+- Done when: README quickstart works from a clean machine in 60 seconds; the Action workflow runs once in a test repo and the findings appear in code scanning (manual check, noted in PROGRESS); every rule has a docs page generated from its catalog entry.
 
 ### T-061 · Coverage step in CI, and the timing tests that pass under it
 
@@ -391,14 +468,14 @@ Guardrails (Sreeram, 2026-11-23):
 ### T-055 · Launch
 
 - Status: todo
-- Depends on: T-050, T-051, T-053, T-054, T-035, T-036, T-005e, T-061, T-062, T-063 (every item of the launch gate, ADR-034)
+- Depends on: T-050, T-051, T-053, T-054, T-035, T-036, T-005e, T-061, T-062, T-063, T-064, T-065, T-066, T-067, T-068, T-069, T-040, T-040b, T-052 (every item of the launch gate, ADR-034 and ADR-035)
 - Human review: yes (you press publish)
 - Build: trusted publishing can't do a package's first publish. Sreeram publishes v0.1.0 of each package once from his laptop with 2FA, then sets each package's trusted publisher (repo `neukee/neukee`, the release workflow) on npmjs.com and turns on "require 2FA and disallow tokens". Every later release goes through GitHub Actions.
-- Done when: the launch gate of ADR-034 is met and its status table in `docs/PROGRESS.md` shows it; v0.1.0 on npm with provenance, trusted publishing configured for every package, README live with the copy-paste workflow, launch post drafted (Show HN, LinkedIn, blog).
+- Done when: the launch gate of ADR-034 and ADR-035 is met and its status table in `docs/PROGRESS.md` shows it; v0.1.0 on npm with provenance, trusted publishing configured for every package, README live with the Action workflow, launch post drafted (Show HN, LinkedIn, blog).
 
 ## Phase 5 — Post-launch (first 2 weeks)
 
-Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. T-013, T-035 and T-036 moved here on 2026-11-23 (ADR-017). T-026 and T-038 were deferred too and come last. Nothing here blocks T-055 except T-035 and T-036, which the launch gate needs (ADR-034).
+Deferred from launch by ADR-013 (Option A, 2026-11-22; ADR-035 moved T-040 back into launch scope). The order is Sreeram's. T-013, T-035 and T-036 moved here on 2026-11-23 (ADR-017). T-026 and T-038 were deferred too and come last. Nothing here blocks T-055 except T-035 and T-036, which the launch gate needs (ADR-034).
 
 ### T-005e · Windows: the opened-file check can return a file outside the root
 
@@ -432,15 +509,6 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 - Note: besides the Node 26 rules, this task also carries `node24/url-parse`, `node24/child-process-shell-args`, `node24/openssl-security-level` and `node-any/md4-hash`. All of them are post-launch with it (ADR-013, Option A).
 - Build: `node24/url-parse`, `node24/child-process-shell-args`, `node24/openssl-security-level` (info), `node-any/md4-hash`, plus the statically detectable rules from T-024.
 - Done when: each rule has fixtures and a sourced catalog entry.
-
-### T-040 · GitHub Action
-
-- Status: todo
-- Depends on: T-033
-- Human review: yes (permissions and supply chain)
-- Note: at launch, the README's copy-paste workflow covers CI use (T-054). This packages it as `uses: neukee/neukee@v0`.
-- Build: `packages/action` with `action.yml`, esbuild bundle committed under `dist/`, inputs `targets`, `fail-on`, `sarif`, `path`; writes the markdown report to the job summary; documentation of required permissions. `validateReport` reads `schema/scan-report.v1.json` relative to its module, so if the bundle calls it, ship `schema/` next to the bundle and test that path.
-- Done when: the Action runs on a test repo, writes the summary, uploads SARIF when enabled, and fails the job only per `fail-on`.
 
 ### T-018 · Lockfile: Yarn Berry
 

@@ -14,7 +14,7 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
   - `t-011` (`t-011-dockerfile-sources`, `d60c10d`): created, nothing written; parked while another task builds.
   - `t-020` (`t-020-native-addons`, `6430c1c`): local only, stacked on #37.
   - `claude-skills` (PR #40). Dependabot #42 to #44 are open and untouched.
-- **Last finished:** #46 (`e7d157e`, the T-050 answer key) and #39 (`d60c10d`, docs). MVP: 21 of 42 launch tasks done (50%). The total was 36 until ADR-034 added T-035, T-036, T-005e, T-061, T-062 and T-063, which the gate needs (Sreeram confirmed 38, then approved the other four).
+- **Last finished:** #46 (`e7d157e`, the T-050 answer key) and #39 (`d60c10d`, docs). MVP: 21 of 50 launch tasks done (42%); ADR-035 (2026-12-12) added T-064 to T-069, T-040 and T-040b. The total was 36 until ADR-034 added T-035, T-036, T-005e, T-061, T-062 and T-063, which the gate needs (Sreeram confirmed 38, then approved the other four).
 - **Direction (Sreeram, 2026-12-11, ADR-034; approvals later the same day are in the ADR):** no launch date; v0.1.0 ships when the launch gate below is met. No `CHECK_SOURCE_FILES` flip; T-022, T-023 and T-021c are on the path. One builder at a time. CodeRabbit is a gate again for parser PRs.
 - **Exact next step, in order (Sreeram's order):**
   1. **#45** (T-021b): Opus `PASS (reviewed ff4b0d7)`, CI green. CodeRabbit is a gate: `@coderabbitai review` requested on 2026-12-11. Merge when it has reviewed `ff4b0d7` and every thread is resolved. Tell session 2 first: `--delete-branch` removes its `t-021b` worktree.
@@ -36,7 +36,7 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
   3. Dependabot #42 to #44: the details were given on 2026-12-11 (runtime: only #44, `oxc-parser`); his decision is open.
   4. `CLAUDE.md` "Merging" against ADR-030 and ADR-034: the texts were quoted on 2026-12-11; his decision is open.
   5. The nine dev-only `pnpm audit` advisories (GitHub lists seven, all dev-scope).
-- **Next dated checkpoint:** none. The launch gate replaces the dates (ADR-034). 21 launch tasks remain of 42.
+- **Next dated checkpoint:** none. The launch gate replaces the dates (ADR-034). 29 launch tasks remain of 50.
 
 ## Dated checkpoints
 
@@ -70,6 +70,7 @@ Status on 2026-12-11. The gate is met when every row is met.
 | 4   | Every catalog entry has an official source URL                        | holds for the 4 entries on `main` (read on 2026-12-11), each with positive and negative fixture folders; T-020's entry is on its branch                                            | each catalog PR gives the URL (standing rule)                                 |
 | 5   | No absolute paths, secrets or contents in reports                     | enforced by tests on each detector's output; no check across a real corpus yet; T-005e may read outside the root on Windows                                                        | a report check inside T-050; T-005e (on the launch path, approved 2026-12-11) |
 | 6   | Clean `npx` install on Node 22, 24 and 26                             | not started. Nothing is published, CI has no Node 26 leg and no pack-and-`npx` test                                                                                                | T-063 (approved 2026-12-11, with the Node 26 CI leg); T-053's dry run         |
+| 7   | Daily-use tasks done (ADR-035)                                        | not started (T-032, which SARIF and JSON need, is being built by session 2)                                                                                                        | T-064 to T-069, T-040, T-040b; T-052 before launch                            |
 
 ## Launch targets
 

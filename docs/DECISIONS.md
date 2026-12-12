@@ -4,6 +4,18 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ---
 
+## ADR-035 · v0.1.0 includes what daily use needs: launch gate item 7 (2026-12-12, Sreeram)
+
+- **Context:** Sreeram wants v0.1.0 to hold everything engineers need for real daily use, built and verified to the same standard, with no date. A check of TASKS.md, SPEC-SCANNER, ARCHITECTURE and the CLI found two areas with no task (baseline and suppression; a pull-request comment), three partly done (the Action and SARIF; monorepos; why, source and next step) and gaps in exit codes, targets and clean-scan output. Claude proposed the tasks; Sreeram approved all of them on 2026-12-12.
+- **Decision:** the launch gate of ADR-034 gets **item 7: the daily-use tasks below meet their done-when**: T-064 (every finding says why, its source and the next step), T-065 (baseline), T-066 (monorepos), T-067 (exit codes and `--fail-on`), T-068 (targets), T-069 (quiet output), T-040 (the GitHub Action, moved from post-launch) and T-040b (the pull-request comment). The launch total goes from 42 to 50.
+- **Approved, schema:** `fix` is required in catalog entries; the report gets an optional `stats.findingsSuppressed`; `detected.frameworks` values become lists, not comma-joined strings; `neukee-baseline.json` is a new public file format and carries a format version field from day one. Retyping `detected.frameworks` would bump `schemaVersion`; it stays 1 under the compatibility policy's exception (ARCHITECTURE §5, ADR-022), which holds until the first npm release.
+- **Approved, CLI:** `neukee baseline`; `--baseline` and `--no-baseline`; `--fail-on info`; `--strict`; `node@22` as a target; short output for a clean scan, with today's text behind `--verbose` (this shortens ADR-021's coverage note in that case only).
+- **Approved, CI, permissions and security model:** the Action asks for `pull-requests: write` only when `comment: true` and `security-events: write` only when `sarif: true`. The comment step is the only network code in the project; it is Action-only, and a guard test proves that the scanner, the CLI and core never call the network. This is the one exception to "no network access in product code". No `pull_request_target` guidance. **A person reviews the Action's security (T-052) before launch**, which replaces "not a launch blocker" (ADR-013).
+- **Changes to existing tasks:** T-019 is followed by T-066; T-050's validation set holds at least two monorepos and checks every output format; T-054 documents the baseline, exit codes, targets and `uses: neukee/neukee@v0`, which replaces ADR-013's copy-paste workflow; T-032 may later add SARIF `partialFingerprints` from T-065's fingerprint.
+- **Order:** T-064, T-019, T-066, T-022 and T-023, T-032 (session 2, already under way), T-067 to T-069, T-065, T-040, T-040b. One builder at a time. Work already in flight keeps its place ahead of T-064 (#37, then T-020, then T-011 and T-012, per ADR-034).
+- **Out of v0.1.0:** the behavioral engine, fleet mode, signed reports, CI systems other than GitHub, other languages.
+- **Open:** whether T-052 counts in the launch total (the 50 approved doesn't include it; counting it makes 51); which diagnostics mean a scan was incomplete for `--strict` (T-067: a refused lockfile is a `warning` today, so "error-level" would miss it).
+
 ## ADR-034 · Launch gate replaces dates (2026-12-11, Sreeram)
 
 - **Context:** the plan had a launch date, Tuesday Dec 15 (ADR-024), with a Dec 10 decision point and a fallback that turned source parsing off if T-022 and T-023 weren't merged (ADR-026). On 2026-12-08 Sreeram said dates don't drive the work (ADR-033). On 2026-12-11 he changed direction: no launch date.
