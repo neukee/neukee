@@ -60,7 +60,7 @@ Every place that pins the Node.js version the app runs on, plus `engines.node`, 
 | Lockfile                  | Notes                                                                                 |
 | ------------------------- | ------------------------------------------------------------------------------------- |
 | `package-lock.json` v2/v3 | `packages` map; `hasInstallScript` marks packages with install scripts                |
-| `pnpm-lock.yaml` (v6–v9)  | Parse with `yaml`; package keys differ between lockfile versions                      |
+| `pnpm-lock.yaml` (v6, v9) | Read line by line, not as YAML (ADR-029); v6 flags `requiresBuild`, v9 flags nothing  |
 | `yarn.lock` v1            | Post-launch (T-017). At launch: a diagnostic, and versions from `package.json` ranges |
 | `yarn.lock` Berry (v2+)   | Post-launch (T-018). At launch: same diagnostic and fallback as v1                    |
 
