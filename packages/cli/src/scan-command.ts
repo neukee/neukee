@@ -1,12 +1,20 @@
 import { existsSync, lstatSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadCatalog, type ReportTarget, type Target } from "@neukee/core";
+import {
+  type CatalogEntry,
+  loadCatalog,
+  type ReportTarget,
+  type ScanReport,
+  type Target,
+} from "@neukee/core";
 import {
   blockingFindings,
   type FailOn,
   missingRuleIds,
+  renderJson,
   renderMarkdown,
+  renderSarif,
   renderTerminal,
   scan,
 } from "@neukee/scanner";
@@ -44,6 +52,7 @@ const SUPPORTED_TARGETS: readonly Target[] = [
 ];
 const DEFAULT_TARGET: Target = { tool: "node", version: "26" };
 const FAIL_ON: readonly FailOn[] = ["action-required", "warning", "never"];
+const FORMATS = ["terminal", "markdown", "json", "sarif"] as const;
 export const ISSUES = "https://github.com/neukee/neukee/issues";
 
 /** A usage error, exit code 2. `hint` points at --help; a failed write isn't a usage mistake. */
@@ -56,12 +65,11 @@ const usageError = (message: string, hint = true): RunResult => ({
 /** `neukee scan` (SPEC-SCANNER §1): check the arguments, scan, render, and pick the exit code. */
 export function scanCommand(args: ScanArgs, options: RunOptions, version: string): RunResult {
   if (args.extra > 0) return usageError("Scan one folder at a time: neukee scan [path].");
-  const format = args.format ?? "terminal";
-  if (format === "json" || format === "sarif") {
-    return usageError(`--format ${format} isn't available yet. Use terminal or markdown.`);
-  }
-  if (format !== "terminal" && format !== "markdown") {
-    return usageError(`Unknown format "${format}". Use terminal or markdown.`);
+  const format = FORMATS.find((value) => value === (args.format ?? "terminal"));
+  if (format === undefined) {
+    return usageError(
+      `Unknown format "${args.format}". Use ${FORMATS.slice(0, -1).join(", ")} or ${FORMATS.at(-1)}.`,
+    );
   }
   const failOn = FAIL_ON.find((value) => value === (args.failOn ?? "action-required"));
   if (failOn === undefined) {
@@ -97,14 +105,11 @@ export function scanCommand(args: ScanArgs, options: RunOptions, version: string
     },
   );
   const code = blockingFindings(report.findings, failOn).length > 0 ? 1 : 0;
-  // A file never gets color codes; the terminal gets them only when it can show them.
-  const text =
-    format === "markdown"
-      ? renderMarkdown(report)
-      : renderTerminal(report, {
-          color: options.color && args.output === undefined,
-          failOn,
-        });
+  const text = render(format, report, catalog.entries, {
+    // A file never gets color codes; the terminal gets them only when it can show them.
+    color: options.color && args.output === undefined,
+    failOn,
+  });
   if (args.output === undefined) return { code, stdout: text, stderr: "" };
   try {
     writeFileSync(resolve(args.output), text); // the path the guard checked, `..` already collapsed
@@ -112,6 +117,30 @@ export function scanCommand(args: ScanArgs, options: RunOptions, version: string
     return usageError(`Could not write the report to ${args.output} (${errorCode(error)}).`, false);
   }
   return { code, stdout: "", stderr: `Wrote the ${format} report to ${args.output}.\n` };
+}
+
+function render(
+  format: (typeof FORMATS)[number],
+  report: ScanReport,
+  entries: readonly CatalogEntry[],
+  terminal: { color: boolean; failOn: FailOn },
+): string {
+  switch (format) {
+    case "terminal":
+      return renderTerminal(report, terminal);
+    case "markdown":
+      return renderMarkdown(report);
+    case "json":
+      return renderJson(report);
+    case "sarif":
+      return renderSarif(report, entries);
+    default:
+      return assertNever(format);
+  }
+}
+
+function assertNever(value: never): never {
+  throw new Error(`Unhandled format: ${String(value)}`);
 }
 
 /**

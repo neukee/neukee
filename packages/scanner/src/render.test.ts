@@ -1,6 +1,6 @@
-import type { Diagnostic, Finding, ScanReport } from "@neukee/core";
+import { type Diagnostic, type Finding, type ScanReport, validateReport } from "@neukee/core";
 import { describe, expect, it } from "vitest";
-import { renderMarkdown, renderTerminal } from "./render.js";
+import { renderJson, renderMarkdown, renderTerminal } from "./render.js";
 import { matchGoldenText, scanFixture } from "./testing/scan-fixture.js";
 
 const ESC = String.fromCharCode(27);
@@ -525,5 +525,73 @@ describe("rendering hostile text", () => {
 
   it("matches the golden markdown", async () => {
     await matchGoldenText("hostile", ".md", renderMarkdown(hostile));
+  });
+});
+
+describe("renderJson", () => {
+  it("is the report itself, two-space indented, with one trailing newline", () => {
+    const input = report({
+      findings: [finding()],
+      diagnostics: [{ level: "error", message: "x" }],
+    });
+    const text = renderJson(input);
+    expect(JSON.parse(text)).toEqual(input);
+    expect(text).toBe(`${JSON.stringify(input, null, 2)}\n`);
+    const checked = validateReport(JSON.parse(text));
+    expect(checked.valid).toBe(true);
+  });
+
+  it("is byte for byte the golden report of a scanned fixture", async () => {
+    // The goldens are written by matchGolden as JSON.stringify(report, null, 2) and a newline.
+    const scanned = scanFixture(
+      "runtime-sources",
+      [{ tool: "node", version: "26", source: "default" }],
+      {
+        scannedAt: "2026-11-26T12:00:00.000Z",
+      },
+    );
+    await matchGoldenText("runtime-sources", ".json", renderJson(scanned));
+  });
+
+  // One character from each class JSON_HIDDEN names (C1 controls and DEL, Cf, Zl, Zp, Co, Cn, and
+  // the default-ignorable ones that are in no other class), so dropping a class fails a test.
+  it.each([
+    ["C1 control, first", 0x80, "\\u0080"],
+    ["C1 control, CSI", 0x9b, "\\u009b"],
+    ["C1 control, last", 0x9f, "\\u009f"],
+    ["delete", 0x7f, "\\u007f"],
+    ["soft hyphen (Cf)", 0xad, "\\u00ad"],
+    ["zero-width space (Cf)", 0x200b, "\\u200b"],
+    ["right-to-left override (Cf)", 0x202e, "\\u202e"],
+    ["Arabic number sign (Cf, not default-ignorable)", 0x600, "\\u0600"],
+    ["tag character, beyond the BMP (Cf)", 0xe0041, "\\udb40\\udc41"],
+    ["line separator (Zl)", 0x2028, "\\u2028"],
+    ["paragraph separator (Zp)", 0x2029, "\\u2029"],
+    ["private use (Co)", 0xe000, "\\ue000"],
+    ["unassigned (Cn)", 0x378, "\\u0378"],
+    ["noncharacter, beyond the BMP (Cn)", 0x10ffff, "\\udbff\\udfff"],
+    ["combining grapheme joiner (default-ignorable)", 0x34f, "\\u034f"],
+    ["Mongolian free variation selector (default-ignorable)", 0x180b, "\\u180b"],
+    ["variation selector-16 (default-ignorable)", 0xfe0f, "\\ufe0f"],
+    ["Hangul choseong filler (default-ignorable)", 0x115f, "\\u115f"],
+  ])("writes the %s as an escape that parses back to the same text", (_name, code, written) => {
+    const character = String.fromCodePoint(code);
+    const input = report({ findings: [finding({ message: `a${character}b` })] });
+    const text = renderJson(input);
+    expect(text).not.toContain(character);
+    expect(text).toContain(`a${written}b`);
+    expect(JSON.parse(text)).toEqual(input);
+  });
+
+  it("leaves visible non-ASCII text as it is", () => {
+    const visible = "café 日本語 \u{1f600}";
+    const input = report({ findings: [finding({ message: visible })] });
+    expect(renderJson(input)).toContain(visible);
+    expect(JSON.parse(renderJson(input))).toEqual(input);
+  });
+
+  it("gives the same text for the same report", () => {
+    const input = report({ findings: [finding(), finding({ ruleId: "runtime/end-of-life" })] });
+    expect(renderJson(input)).toBe(renderJson(structuredClone(input)));
   });
 });
