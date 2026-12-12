@@ -1,10 +1,8 @@
 packages:
   - "packages/*"
 
-# Dev-only advisory fixes (pnpm audit, 2026-12-12), both under Stryker and in no published
-# package. typed-rest-client pins qs 6.15.1 exactly, and 6.16.1 clears its four advisories.
-# execa asks for cross-spawn ^7.0.6, and 7.1.1 clears its three. Remove each once a Stryker
-# release brings a patched version by itself.
+# Dev-only advisory fix (pnpm audit, 2026-12-12). typed-rest-client, under Stryker, pins qs
+# 6.15.1 exactly; 6.16.1 is the first release that clears its four advisories. In no published
+# package. Remove this once a Stryker release brings a patched qs by itself.
 overrides:
   "typed-rest-client>qs": 6.16.1
-  "execa>cross-spawn": 7.1.1
