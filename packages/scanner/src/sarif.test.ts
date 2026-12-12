@@ -148,13 +148,13 @@ describe("sarifLog", () => {
         {
           physicalLocation: {
             artifactLocation: { uri: "apps/web/package.json", uriBaseId: "%SRCROOT%" },
-            region: { startLine: 7, startColumn: 12 },
+            region: { startLine: 7, startColumn: 12, endLine: 7 },
           },
         },
         {
           physicalLocation: {
             artifactLocation: { uri: ".nvmrc", uriBaseId: "%SRCROOT%" },
-            region: { startLine: 1 },
+            region: { startLine: 1, endLine: 1 },
           },
         },
         { physicalLocation: { artifactLocation: { uri: "README.md", uriBaseId: "%SRCROOT%" } } },
@@ -169,7 +169,7 @@ describe("sarifLog", () => {
         {
           physicalLocation: {
             artifactLocation: { uri: "package.json", uriBaseId: "%SRCROOT%" },
-            region: { startLine: 1 },
+            region: { startLine: 1, endLine: 1 },
           },
         },
       ]);
@@ -288,6 +288,36 @@ describe("sarifLog", () => {
     },
   );
 
+  // GitHub's page marks the end of a region "Required" in its table; its own example leaves it out.
+  // A report holds no end column (a Location is a file, a line and a column), so none is sent.
+  it("ends every region on the line it starts on, with no end column", () => {
+    const locations = [
+      { file: "a.json", line: 4, column: 3 },
+      { file: "b.json", line: 9 },
+    ];
+    const result = run({ findings: [finding({ locations })] }).results[0];
+    expect(result?.locations.map((l) => l.physicalLocation.region)).toEqual([
+      { startLine: 4, startColumn: 3, endLine: 4 },
+      { startLine: 9, endLine: 9 },
+    ]);
+  });
+
+  it.each<[string, Diagnostic[], boolean]>([
+    ["no diagnostics", [], true],
+    ["warnings only", [{ level: "warning", message: "x", file: "a.ts" }], true],
+    ["an error", [{ level: "error", message: "x" }], false],
+    [
+      "an error among warnings",
+      [
+        { level: "warning", message: "x" },
+        { level: "error", message: "y" },
+      ],
+      false,
+    ],
+  ])("says whether the scan was complete, with %s", (_name, diagnostics, complete) => {
+    expect(run({ diagnostics }).invocations[0].executionSuccessful).toBe(complete);
+  });
+
   it("reports diagnostics as notifications of the run, with the file when there is one", () => {
     const diagnostics: Diagnostic[] = [
       {
@@ -300,7 +330,7 @@ describe("sarifLog", () => {
     const { invocations } = run({ diagnostics });
     expect(invocations).toEqual([
       {
-        executionSuccessful: true,
+        executionSuccessful: false,
         toolExecutionNotifications: [
           {
             level: "warning",

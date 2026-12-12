@@ -47,7 +47,7 @@ interface SarifRun {
   /** Columns are UTF-16 code units, as in the report (ADR-011). */
   columnKind: "utf16CodeUnits";
   results: SarifResult[];
-  invocations: [{ executionSuccessful: true; toolExecutionNotifications?: SarifNotification[] }];
+  invocations: [{ executionSuccessful: boolean; toolExecutionNotifications?: SarifNotification[] }];
 }
 
 interface SarifRule {
@@ -76,7 +76,7 @@ interface SarifNotification {
 interface SarifLocation {
   physicalLocation: {
     artifactLocation: { uri: string; uriBaseId: typeof SRCROOT };
-    region?: { startLine: number; startColumn?: number };
+    region?: { startLine: number; startColumn?: number; endLine: number };
   };
 }
 
@@ -125,7 +125,8 @@ export function sarifLog(report: ScanReport, entries: readonly CatalogEntry[]): 
         results,
         invocations: [
           {
-            executionSuccessful: true,
+            // False when the scan was incomplete: an error diagnostic says part wasn't checked.
+            executionSuccessful: !report.diagnostics.some((d) => d.level === "error"),
             ...(notifications.length > 0 ? { toolExecutionNotifications: notifications } : {}),
           },
         ],
@@ -181,10 +182,15 @@ function locationOf(location: Location): SarifLocation {
   return {
     physicalLocation: {
       artifactLocation: { uri: uriOf(file), uriBaseId: SRCROOT },
+      // A finding is on one line. No endColumn: a report's Location has no end column.
       ...(line === undefined
         ? {}
         : {
-            region: { startLine: line, ...(column === undefined ? {} : { startColumn: column }) },
+            region: {
+              startLine: line,
+              ...(column === undefined ? {} : { startColumn: column }),
+              endLine: line,
+            },
           }),
     },
   };

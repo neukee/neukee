@@ -11,8 +11,9 @@ not part of any published package.
 - **Checked against a second official copy:** the OASIS Technical Committee's repository,
   https://github.com/oasis-tcs/sarif-spec/blob/main/sarif-2.1/schema/sarif-schema-2.1.0.json, has the same
   git blob (`0f58372b548f60c84d20fca77687435e71b3b3a3`) on 2026-12-12.
-- **License:** none in the SPDX sense. The OASIS repository says its content is governed by the OASIS
-  IPR Policy (RF on RAND Terms mode): https://github.com/oasis-tcs/sarif-spec/blob/main/LICENSE.md
+- **License:** OASIS IPR Policy, "RF on RAND Terms" mode (it has no SPDX identifier), as the OASIS
+  repository states: https://github.com/oasis-tcs/sarif-spec/blob/main/LICENSE.md. Accepted by Sreeram
+  on 2026-12-12 for a test-only fixture.
 
 The test pins the SHA-256 above, so a changed file fails it. To update the copy, fetch it again from the
 source URL, change this file and the test's expectation together, and say why in the commit.
