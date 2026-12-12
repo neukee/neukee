@@ -1,2 +1,8 @@
 packages:
   - "packages/*"
+
+# Dev-only advisory fix (pnpm audit, 2026-12-12). typed-rest-client, under Stryker, pins qs
+# 6.15.1 exactly; 6.16.1 is the first release that clears its four advisories. In no published
+# package. Remove this once a Stryker release brings a patched qs by itself.
+overrides:
+  "typed-rest-client>qs": 6.16.1
