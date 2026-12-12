@@ -1,6 +1,6 @@
 # Tasks
 
-**How this file works.** Tasks run strictly in order unless a task's `Depends on` says otherwise. Each task is small enough to finish in one sitting, ends with the full quality gate passing, and leaves everything built before it still working. Claude picks the first `todo` task whose dependencies are `done` (`/next`). There are no daily deadlines; the only date is the scanner launch target, **Tuesday, December 15, 2026** (validation checkpoint December 14; ADR-013, moved by ADR-024). `/checkpoint` tells you whether the remaining work fits.
+**How this file works.** Tasks run strictly in order unless a task's `Depends on` says otherwise. Each task is small enough to finish in one sitting, ends with the full quality gate passing, and leaves everything built before it still working. Claude picks the first `todo` task whose dependencies are `done` (`/next`). There are no deadlines: v0.1.0 ships when it meets the launch gate (ADR-034), not on a date. `/checkpoint` reports where each gate item stands.
 
 **Status values:** `todo` · `in-progress` · `done` · `blocked` (with a reason) · `needs-human` (waiting for a person).
 
@@ -241,29 +241,48 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-016 · Lockfile: pnpm-lock.yaml
 
-- Status: in review (session 1, PR #37, branch `t-016-pnpm-lockfile`). Opus: CHANGES REQUIRED three times (8adf021, fcd857b, 1f2f006); the first two were fixed, the third left only the size and three missing tests, which `790a0fb` (head, 125 tests) adds. It needs Sreeram's size waiver, then Opus's confirmation of the head. About 415 changed source lines against the guideline of 300: a size waiver is Sreeram's to give (the shared helpers moving to `lockfile.ts` alone don't get it under).
+- Status: done (PR #37, `aad4bf5`, 2026-12-12; ADR-029; two Minor CodeRabbit follow-ups are in REVIEW-QUEUE)
 - Depends on: T-015
 - Human review: no
 - Build: lockfile versions 6, 7 (if present), 9; importers for workspaces.
 - Done when: fixtures for v6 and v9 parse to the same normalized structure as the npm fixture of the same dependencies; time and memory for a 16 MiB `pnpm-lock.yaml` (aliases capped) are measured and noted in the ADR, or the reader's cap is lowered and discovery's cap for that name matches it (T-015b made discovery pass `pnpm-lock.yaml` up to 16 MiB before any pnpm parser exists).
 
+### T-064 · Every finding says why, its source and the next step
+
+- Status: todo (launch gate item 7; ADR-035)
+- Depends on: T-003, T-033
+- Human review: no
+- Build: routine (Sonnet). The catalog loader requires `fix`. Every renderer (terminal, markdown, and SARIF's rule `help`) shows the message, the fix and the source for every finding.
+- Done when: every positive fixture of every catalog entry gives findings with a message that names the observed value and is not just the title, a non-empty `fix`, a `sourceUrl` on an official host, and a location or a message that says why there is none.
+- Tests: the loader rejects an entry without `fix` (fails before the change); one contract test runs over the whole catalog, so every later rule is held to it; render snapshots in every format.
+
 ### T-019 · Framework detection and rule matching
 
 - Status: todo
-- Depends on: T-016, T-003
+- Depends on: T-016, T-003, T-064
 - Human review: no
 - Build: Detect installed `next`, `react`, `react-dom`, `prisma`, `@prisma/client`, `express` versions (lockfile first, `package.json` fallback marked as "range only"). Implement matching from `docs/SPEC-SCANNER.md` §2.5. Yarn lockfiles are post-launch (ADR-013). A repo with `yarn.lock` gets a diagnostic saying Yarn lockfiles aren't supported yet, and its versions come from `package.json` as "range only".
 - **Done in T-020** (`nestsDeeperThan`, limit 100, on `t-020-native-addons`; it wires `readNpmLockfile` into `scan()`). Before wiring `readNpmLockfile` into `scan()`: add a linear nesting-depth check ahead of `JSON.parse`. A 16 MiB lockfile of nested brackets peaks near 1.25 GB in `JSON.parse` (session 2's measurement, confirmed by the T-015b Opus review); running out of heap kills the process instead of giving a Diagnostic. Real lockfiles are a few levels deep.
+- **T-066 follows this task** (ADR-035): versions become per package and `detected.frameworks` becomes lists, so don't build anything T-066 would have to undo.
 - Done when: a rule for Next 16 fires for a Next 15 project, not for a Next 16 project, and says "current version unknown" when undetectable.
+
+### T-066 · Monorepo: framework versions and rules per package
+
+- Status: todo (launch gate item 7; ADR-035)
+- Depends on: T-019
+- Human review: no
+- Build: foundational (Opus), matching logic. Each package gets its own framework versions; source rules apply only to files under a package whose version crosses the rule; the middleware rule looks at each Next.js app's root, not only the repository's. `detected.frameworks` values become lists of the distinct versions, like `detected.node` (a core type and schema change, approved). Scanning a subfolder reads no lockfile above it (the security model doesn't change): the report says so and advises scanning the workspace root.
+- Done when: in a pnpm workspace fixture with `apps/web` on Next 15, `apps/admin` on Next 16 and `packages/ui` with React only, a Next 16 rule fires for `apps/web` only, and the report lists every detected version.
+- Tests: an npm workspaces fixture and a `file:` link fixture; per-package `.nvmrc` files give no cross-package disagreement; each package's `next lint` script is read; a subfolder scan says why versions come from `package.json`.
 
 ### T-020 · Native addons: install-time builds (minimal)
 
-- Status: in progress (session 1, local only: branch `t-020-native-addons` stacked on `t-016-pnpm-lockfile`, part 1 at `6430c1c`; no PR until #37 or #45 merges, because the in-flight rule is already full: item 8 for Sreeram). Part 1 passed Sonnet at `6430c1c` after two rounds (1585 tests): the npm reader refuses JSON nested over 100 levels before `JSON.parse`, `scan()` lists at most 500 native findings in all (one budget over every lockfile; each lockfile that couldn't list all of its flagged packages says how many it left out), and the catalog text says "may be". Decisions beyond the spec for its PR (ADR-032): the 500 cap, the 100-level limit, and "may be". Part 2, the second pnpm signal, waits for his decision.
+- Status: in progress (session 1, local only: branch `t-020-native-addons` stacked on `t-016-pnpm-lockfile`, part 1 at `6430c1c`; its PR opens after #37 merges). Part 1 passed Sonnet at `6430c1c` after two rounds (1585 tests): the npm reader refuses JSON nested over 100 levels before `JSON.parse`, `scan()` lists at most 500 native findings in all (one budget over every lockfile; each lockfile that couldn't list all of its flagged packages says how many it left out), and the catalog text says "may be". Decisions beyond the spec for its PR (ADR-032): the 500 cap, the 100-level limit, and "may be". Part 2, the second pnpm signal, waits for his decision.
 - Depends on: T-015, T-016
 - Human review: no
 - Build: from the lockfile's install-script flags (npm `hasInstallScript`; pnpm `requiresBuild`, which a version 6 file always records and a version 9 file records only when the file happens to flag it: its absence says nothing, ADR-029), flag each dependency that runs an install script, typically a native build. Such a package has to be rebuilt, and often updated, for a new Node major. No version table, no network lookups (ADR-013). One catalog entry with an official source explaining why native addons depend on the Node version, fetched and quoted, never from memory. The finding names the package and the lockfile line. It says the flag shows an install script, which may be a native build ("may be", not "usually": nodejs.org's addon page doesn't say how often an install script is an addon build; Sonnet's first review, 2026-12-07).
 - Done when: a fixture lockfile with an install-script dependency produces the finding at the right line; a lockfile without one produces none; a lockfile in a format that records no such flag (`LockfileRead.noInstallScriptFlag`: every pnpm 9 and 10 lockfile, ADR-029) produces a diagnostic, not a guess. This is the headline finding of the outreach pitch.
-- Second signal for pnpm (Sreeram, 2026-12-06, ADR-030): after the diagnostic, read pnpm's official documentation first (record the URL and the sentence), then use `onlyBuiltDependencies` (`pnpm.onlyBuiltDependencies` in `package.json`, and `pnpm-workspace.yaml`) as a second signal. The finding states which signal fired (lockfile flag, or `onlyBuiltDependencies`). The documentation is read before any code is written. **Open (2026-12-07):** pnpm's current docs say `onlyBuiltDependencies` was removed in pnpm 11 for `allowBuilds` in `pnpm-workspace.yaml`, and the 9.x and 10.x pages could not be fetched; Sreeram decides which setting names to read (REVIEW-QUEUE). Part 1 (the lockfile flag and the diagnostic) is built without it. **Wording guard (CodeRabbit, 2026-12-07):** `onlyBuiltDependencies` (or `allowBuilds`) says a package is _allowed_ to run install scripts, not that it has one. A finding from this signal alone needs its own tentative wording ("allowed to run install scripts by `onlyBuiltDependencies`; this doesn't show that it has one"), or independent script evidence, and never the lockfile-flag wording.
+- Second signal for pnpm (Sreeram, 2026-12-06, ADR-030): after the diagnostic, read pnpm's official documentation first (record the URL and the sentence), then use `onlyBuiltDependencies` (`pnpm.onlyBuiltDependencies` in `package.json`, and `pnpm-workspace.yaml`) as a second signal. The finding states which signal fired (lockfile flag, or `onlyBuiltDependencies`). The documentation is read before any code is written. **Checked 2026-12-11 (Sreeram approved `onlyBuiltDependencies`, verified first):** pnpm's own 10.x settings page (`https://pnpm.io/10.x/settings`, same text in `github.com/pnpm/pnpm.io`, `versioned_docs/version-10.x/settings.md`, titled "Settings (pnpm-workspace.yaml)") says `onlyBuiltDependencies` is "A list of package names that are allowed to execute" install scripts and "Only the packages listed in this array will be able to run those lifecycle scripts." It is an allowlist, so it doesn't show that a package has a script (the wording guard below stands). The same page says `allowBuilds` (added in v10.26.0) "replaces `onlyBuiltDependencies` and `ignoredBuiltDependencies`". **Not verified:** the `pnpm` field of `package.json` as a location: no readable official page documents it (the 10.x `package_json` page doesn't mention the setting, and the pages for 9.x are gone: the docs repo has no `version-9.x` folder and `pnpm.io/9.x` serves pnpm 12 text, which says pnpm "does not read settings from the `pnpm` field of `package.json`"). So the signal is read from `pnpm-workspace.yaml` only until a source for the older location is found; Sreeram decides whether to add `allowBuilds` (its replacement) and whether to drop `package.json`. **Open (2026-12-07):** pnpm's current docs say `onlyBuiltDependencies` was removed in pnpm 11 for `allowBuilds` in `pnpm-workspace.yaml`, and the 9.x and 10.x pages could not be fetched; Sreeram decides which setting names to read (REVIEW-QUEUE). Part 1 (the lockfile flag and the diagnostic) is built without it. **Wording guard (CodeRabbit, 2026-12-07):** `onlyBuiltDependencies` (or `allowBuilds`) says a package is _allowed_ to run install scripts, not that it has one. A finding from this signal alone needs its own tentative wording ("allowed to run install scripts by `onlyBuiltDependencies`; this doesn't show that it has one"), or independent script evidence, and never the lockfile-flag wording.
 
 ### T-021 · AST infrastructure
 
@@ -276,17 +295,25 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-021b · Parse source files in a killable process
 
-- Status: in review (session 2, PR #45, branch `t-021b-killable-parse`, head `5bece97`; ADR-028; Opus CHANGES REQUIRED three times, the last on 2026-12-07 with seven fixes for session 2 (`spawnSync` can throw, a "ready" handshake, tests for `cwd` and `process.execPath`, the parser's messages through the filter, a watchdog that fails closed, an ARCHITECTURE §7 bullet, the build race in the tests) and three items for Sreeram (the size at 426 lines, the total time budget, `CHECK_SOURCE_FILES`); its four-line check says "security model: yes", so Sreeram decides before it merges; Sreeram, 2026-12-06, ADR-026)
+- Status: in review (session 2, PR #45, head `ff4b0d7`; ADR-028). Opus: `PASS (reviewed ff4b0d7)`. Sreeram approved merging on a PASS, accepting the size and the security-model change (2026-12-08, ADR-033).
 - Depends on: T-021
-- Notes: the design points from T-021's build are in ADR-027; the crash payloads to test against are in `fixtures/repos/parser-crash/` (PR #35, merged). The PR provides a toggle for parsing source files in `scan()`: if T-022 and T-023 aren't merged by Dec 10, it is off for v0.1.0 and parsing returns with the Next.js rules (Sreeram, 2026-12-06, ADR-026). Its ADR is ADR-028; its size waiver (about 337 lines for the isolation code) was pre-approved, and the PR now exceeds it (about 426 changed source lines: 418 added, 8 deleted, 388 of them under `packages/scanner/src`; session 2 recomputes it at the final head), so Sreeram confirms it at the current figure.
+- Notes: the design points from T-021's build are in ADR-027; the crash payloads to test against are in `fixtures/repos/parser-crash/` (PR #35, merged). The PR provides a toggle for parsing source files in `scan()`. It stays as a safety switch, on; there is no flip for v0.1.0 (Sreeram, 2026-12-11, ADR-034, which supersedes the ADR-026 fallback). Its ADR is ADR-028; its size waiver (about 337 lines for the isolation code) was pre-approved, and the PR now exceeds it (about 426 changed source lines: 418 added, 8 deleted, 388 of them under `packages/scanner/src`; session 2 recomputes it at the final head), so Sreeram confirms it at the current figure.
 - Human review: no
 - Build: foundational (Opus), hostile input. Sreeram named the task "killable-process parsing"; the scope here is Claude's reading and session 2's T-021 notes decide the details. A parse that runs away on a hostile source file must be stoppable: run the parse in a child process that the scanner kills after a time limit (a worker thread dies with the process on a stack overflow, ADR-027), and turn a killed or crashed parse into a Diagnostic that names the file and never echoes content. The scan goes on. Measure the cost of the process and batch files if it matters; record the choice in an ADR.
-- Done when: a file that makes the parser exceed the limit is killed and reported, and the rest of the fixture scans; ordinary files parse with the same results as in T-021. It is a prerequisite of T-022 and T-023; the Dec 10 decision point in ADR-026 (as amended 2026-12-06) is whether those two are merged, and if not, source parsing is turned off for v0.1.0 with this task's toggle.
+- Done when: a file that makes the parser exceed the limit is killed and reported, and the rest of the fixture scans; ordinary files parse with the same results as in T-021. It is a prerequisite of T-022 and T-023; both are back on the v0.1.0 path (ADR-034); the toggle stays as a safety switch.
+
+### T-021c · A total time budget for parsing source files
+
+- Status: todo (on the v0.1.0 path, ADR-034)
+- Depends on: T-021b
+- Human review: no
+- Build: foundational (Opus), hostile input. T-021b limits each file and each batch, not the whole scan: 140,000 `<!--` lines (700 KB, under the file cap) take 1.9 s and are not stopped, and many such files add up (Sreeram, 2026-12-08: the next small task).
+- Done when: a fixture of many slow files stops at the total budget with one diagnostic that says how many files weren't checked, without echoing content; ordinary repositories are unaffected; an ADR records the figure and how it was measured.
 
 ### T-022 · Next.js 16: synchronous request APIs
 
 - Status: todo
-- Depends on: T-021, T-021b, T-019
+- Depends on: T-021, T-021b, T-019, T-066
 - Human review: no
 - Build: detect `cookies()`, `headers()`, `draftMode()` from `next/headers` used without `await` or `use()`; `params`/`searchParams` props read without `await` in pages, layouts and route handlers.
 - Done when: positive fixture (6 cases) and negative fixture (awaited, `use()`, aliased import, unrelated `cookies` function) all behave correctly.
@@ -307,11 +334,70 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-032 · JSON and SARIF
 
-- Status: todo
+- Status: in progress (session 2, branch `t-032-json-sarif`; no PR yet)
 - Depends on: T-030, T-033 (adds `--format json` and `--format sarif` to the CLI)
 - Human review: no
 - Note: findings may have no `locations` (repo-wide). Check whether GitHub code scanning needs a location on every SARIF result; if it does, use a documented fallback (for example the manifest that declared the version). Set `run.columnKind: "utf16CodeUnits"` explicitly, to match the report's columns (ADR-011).
+- Follow-up PR after #50 (session 2, ADR-036): required `skipped` field on `Diagnostic` and in the report schema; `executionSuccessful` is `false` whenever any file or check was skipped or not completed, whatever the level, and on any error-level diagnostic; warnings that skip nothing don't affect it; tests for both. A file a rule would read that is skipped without a diagnostic today (an oversized source file) gets one; unread files such as images stay counted only. Symbolic links leave `stats.filesSkipped` and get `skipped: false`, and the PR updates ADR-015's wording.
+- Later, additive (ADR-035): SARIF `partialFingerprints` from T-065's fingerprint.
 - Done when: JSON output validates against the schema; SARIF validates against the SARIF 2.1.0 schema (vendored copy) and uploads cleanly in a test repo (manual check, note it in PROGRESS).
+
+### T-067 · Exit codes and `--fail-on`, complete and pinned
+
+- Status: todo (launch gate item 7; ADR-035)
+- Depends on: T-032 and its `skipped` follow-up
+- Human review: no
+- Build: routine (Sonnet). Add `--fail-on info`, and `--strict`, which exits 1 when the scan was incomplete. Without `--strict` the summary says "Scan incomplete: N problems may hide findings". Exit codes are listed in `--help` and the README.
+- "Incomplete" means a diagnostic with `skipped` set, whatever its level, or an error-level diagnostic (ADR-036, the T-032 follow-up).
+- Done when: a table test covers each severity × `--fail-on` level × format × `--output`.
+- Tests: each class of usage error exits 2; a forced internal error exits 3; an incomplete scan exits 0 without `--strict` and 1 with it; a test checks that the README's exit-code table matches `--help`.
+
+### T-068 · Targets: one supported list, and the default explained
+
+- Status: todo (launch gate item 7; ADR-035)
+- Depends on: T-032
+- Human review: no
+- Build: routine (Sonnet). One exported list, `node@22`, `node@24`, `node@26`, `next@15`, `next@16` (`node@22` is new), used by the CLI, `--help`, the README table, the error message and the report. The output says what each target checks, derived from the catalog (for example "next@15: no rules yet", "node@22: version declarations only").
+- Done when: every supported target runs end to end and appears in `Targets:`, and the default is marked.
+- Tests: `--target next@15` on a project without Next.js says so; the help text and the README equal the list; the per-target line changes when a rule is added to a fixture catalog.
+
+### T-069 · Quiet output when nothing is wrong
+
+- Status: todo (launch gate item 7; ADR-035)
+- Depends on: T-032
+- Human review: no
+- Build: routine (Sonnet). A clean terminal scan prints at most three lines: no findings, the targets, and a short clause on what isn't checked, so that a clean report never reads as "all clear for Node 26" (ADR-021, shortened for this case only). Today's full text moves behind `--verbose`. A clean markdown report is one line.
+- Done when: a clean scan is quiet in the terminal and markdown formats and exit codes are unchanged.
+- Tests: a clean-scan snapshot (say why it changed); a scan with a warning diagnostic still prints it; `--verbose` equals today's text; no colour with `--output`.
+
+### T-065 · Baseline: record known findings, fail only on new ones
+
+- Status: todo (launch gate item 7; ADR-035)
+- Depends on: T-032, T-064, T-069
+- Human review: no
+- Build: foundational (Opus): the baseline file is hostile input. `neukee baseline` writes `neukee-baseline.json` (a **format version field from day one**, sorted, LF); `neukee scan` applies it automatically or from `--baseline <file>`, and `--no-baseline` turns it off. A fingerprint is a SHA-256 of rule id, target, repo-relative file and the matched value or name, never the line number or file contents; the nth identical finding in a file counts separately. An entry may carry a `reason`. Hidden findings are counted (`stats.findingsSuppressed`, optional) and never affect the exit code; entries that no longer match are listed as removable.
+- Done when: after recording a baseline, a new finding exits 1 while the known ones are hidden and counted; fixing a known one reports a stale entry; a bad baseline never hides a finding.
+- Tests: a fingerprint survives line shifts and unrelated edits and changes when the file or rule differs; malformed, empty, huge (size cap), CRLF and unknown-version baselines each give one warning and apply nothing; absolute and traversal paths are ignored; output is byte-identical across runs and holds no file contents.
+
+## Phase 3 — GitHub Action (launch scope, ADR-035)
+
+### T-040 · GitHub Action: job summary, SARIF upload, `fail-on`
+
+- Status: todo (launch gate item 7; moved from post-launch by ADR-035)
+- Depends on: T-032, T-065, T-067, T-068, T-069
+- Human review: yes (permissions and supply chain; T-052 before launch)
+- Build: foundational (Opus). `packages/action` with `action.yml`: a composite action that runs the bundled CLI (esbuild, committed under `dist/`), writes the markdown report to the job summary and uploads SARIF with GitHub's `upload-sarif` action pinned to a commit SHA. Inputs `targets`, `fail-on`, `path`, `sarif`, `baseline`, `comment`. Permissions: `contents: read`; `security-events: write` only when `sarif: true`. No `pull_request_target` guidance. `validateReport` reads `schema/scan-report.v1.json` relative to its module, so if the bundle calls it, ship `schema/` next to the bundle and test that path.
+- Done when: on a test repository the job summary appears, SARIF shows in code scanning and the job fails only per `fail-on`. Before the first tag it runs with `uses: ./`.
+- Tests: a bundle test; a guard test that no scanner, CLI or core file calls the network; a manual run noted in PROGRESS.
+
+### T-040b · Pull-request summary comment
+
+- Status: todo (launch gate item 7; ADR-035)
+- Depends on: T-040
+- Human review: yes (permissions; T-052 before launch)
+- Build: foundational (Opus). The comment step is the only code in the project that calls the network (the GitHub API with the job's own token), it lives only in the Action, and `pull-requests: write` is needed only when `comment: true`. One sticky comment per pull request, found by a hidden marker and updated in place; capped under 65,536 characters with "N more" pointing to the job summary; skipped with a notice, never a failure, on fork pull requests or when the token can't write; a clean scan posts nothing but updates an existing Neukee comment to "No findings".
+- Done when: on a test repository a pull request gets one comment and a second push updates it.
+- Tests (with an injected `fetch`, the network stays blocked): create and update; truncation; fork skip; a 403 gives a notice; hostile text stays neutralised; a 1,000-finding report fits.
 
 ## Phase 4 — Validation and launch
 
@@ -321,7 +407,7 @@ Guardrails (Sreeram, 2026-11-23):
 - Depends on: T-033
 - Human review: yes (every finding is checked by hand)
 - Build: choose 10 public Next.js/Node repos of different sizes and package managers (criteria and list in `docs/VALIDATION.md`); run `/validate-repo` on each; mark every finding `confirmed`, `false-positive` or `unsure`.
-- Done when: precision is computed and recorded against target 1.
+- Done when: precision and recall are computed against the verified answer key (`docs/validation/answer-key.md`; recall is the share of the key's breaking changes the scanner reports) and recorded against target 1. The result is published in `docs/validation/` with every false positive and every miss listed. Every report from the run is checked for absolute paths, the home directory and file contents (launch gate item 5), and no run crashes or hangs (gate item 3). The set holds at least two monorepos, and every output format (terminal, markdown, JSON, SARIF) is checked for absolute paths and file contents (ADR-035). The recall threshold is proposed from this data and decided by Sreeram in an ADR (ADR-034); none is set before.
 
 ### T-051 · Fix what validation found
 
@@ -333,9 +419,9 @@ Guardrails (Sreeram, 2026-11-23):
 ### T-052 · Security review
 
 - Status: todo
-- Depends on: T-040
+- Depends on: T-040b
 - Human review: yes (a qualified person, not Claude alone)
-- Note: not a launch blocker (ADR-013). It reviews the packaged Action too, so it follows T-040, and it's due by Mar 31 (brief §7). It moves; it isn't cut.
+- Note: **before launch** (Sreeram, 2026-12-12, ADR-035; it was post-launch under ADR-013): the Action holds write permissions and has the project's only network call, so a person reviews it before v0.1.0.
 - Build: checklist in `docs/SECURITY-REVIEW.md` (network, file writes, path traversal, symlinks, YAML and regex denial of service, dependency list, Action permissions, release signing, OpenSSF Scorecard results); external reviewer signs off. Actions are already SHA-pinned (ADR-007); confirm Dependabot keeps them current.
 - Done when: all items checked and the reviewer's notes are resolved.
 
@@ -351,26 +437,50 @@ Guardrails (Sreeram, 2026-11-23):
 ### T-054 · Documentation
 
 - Status: todo
+- Depends on: T-033, T-040b, T-065, T-067, T-068
+- Human review: no
+- Build: README quickstart, with the baseline, the exit codes, the targets and a workflow that uses `uses: neukee/neukee@v0` (ADR-035, which replaces ADR-013's copy-paste workflow), with each write permission only on the job that needs it.
+- Done when: README quickstart works from a clean machine in 60 seconds; the Action workflow runs once in a test repo and the findings appear in code scanning (manual check, noted in PROGRESS); every rule has a docs page generated from its catalog entry.
+
+### T-061 · Coverage step in CI, and the timing tests that pass under it
+
+- Status: todo (launch gate, target 7; ADR-034)
 - Depends on: T-033
 - Human review: no
-- Build: README quickstart. A copy-paste GitHub workflow replaces the packaged Action at launch (ADR-013): it installs and runs the CLI, writes SARIF, and uploads it with GitHub's official SARIF upload action, pinned to a commit SHA (ADR-007), with `security-events: write` only for that job.
-- Done when: README quickstart works from a clean machine in 60 seconds; the copy-paste workflow runs once in a test repo and the findings appear in code scanning (manual check, noted in PROGRESS); every rule has a docs page generated from its catalog entry.
+- Build: a CI step that runs `vitest --coverage` with a threshold of 85% lines on `packages/core` and `packages/scanner` (SPEC-SCANNER target 7), and fails below it. First, the six hostile-rule timing tests in `packages/scanner/src/gitignore.test.ts` that fail under `--coverage` (11 to 13 s against a 10 s bound, one at 5 s; REVIEW-QUEUE, 2026-12-11) are fixed so they pass with coverage on: bound the work in steps rather than seconds, or scale the bound when instrumented. They are never skipped, weakened or deleted (CLAUDE.md). Same family as T-038's Stryker finding; solving it once may serve both.
+- Done when: `pnpm exec vitest run --coverage` passes locally with the same tests; the CI step fails on a deliberately uncovered change and passes on `main`; the measured percentage is recorded in PROGRESS against target 7.
+
+### T-062 · Dependency-count check in CI
+
+- Status: todo (launch gate, target 9; ADR-034)
+- Depends on: T-033
+- Human review: no
+- Build: a CI step that counts the runtime packages a `@neukee/cli` install pulls in (`pnpm list --prod --depth Infinity`, deduplicated, without the workspace packages themselves) and fails at 40 or more (SPEC-SCANNER target 9). About 25 on 2026-12-11, counting the workspace packages.
+- Done when: the step passes on `main`, fails when a test branch adds enough dependencies, and PROGRESS records the count.
+
+### T-063 · Clean-install check on Node 22, 24 and 26
+
+- Status: todo (launch gate item 6; ADR-034; the CI change, including a Node 26 leg, is approved)
+- Depends on: T-033, T-033b
+- Human review: no
+- Build: a CI job that packs the packages, installs the CLI into an empty folder outside the workspace and runs it with `npx` on Node 22, 24 and 26 (on Linux and Windows, as the other legs do): `--version`, then a scan of a small fixture that must exit as documented and produce valid JSON. The install step may reach the registry in CI; the product code still never does (T-036 covers the scan). Actions stay pinned to commit SHAs (ADR-007).
+- Done when: the job passes on all legs from a clean checkout, and fails when a file the CLI needs at run time (for example the catalog, T-033b) is left out of the package.
 
 ### T-055 · Launch
 
 - Status: todo
-- Depends on: T-050, T-051, T-053, T-054
+- Depends on: T-050, T-051, T-053, T-054, T-035, T-036, T-005e, T-061, T-062, T-063, T-064, T-065, T-066, T-067, T-068, T-069, T-040, T-040b, T-052 (every item of the launch gate, ADR-034 and ADR-035)
 - Human review: yes (you press publish)
 - Build: trusted publishing can't do a package's first publish. Sreeram publishes v0.1.0 of each package once from his laptop with 2FA, then sets each package's trusted publisher (repo `neukee/neukee`, the release workflow) on npmjs.com and turns on "require 2FA and disallow tokens". Every later release goes through GitHub Actions.
-- Done when: v0.1.0 on npm with provenance, trusted publishing configured for every package, README live with the copy-paste workflow, launch post drafted (Show HN, LinkedIn, blog).
+- Done when: the launch gate of ADR-034 and ADR-035 is met and its status table in `docs/PROGRESS.md` shows it; v0.1.0 on npm with provenance, trusted publishing configured for every package, README live with the Action workflow, launch post drafted (Show HN, LinkedIn, blog).
 
 ## Phase 5 — Post-launch (first 2 weeks)
 
-Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. T-013, T-035 and T-036 moved here on 2026-11-23 (ADR-017). T-026 and T-038 were deferred too and come last. Nothing here blocks T-055.
+Deferred from launch by ADR-013 (Option A, 2026-11-22; ADR-035 moved T-040 back into launch scope). The order is Sreeram's. T-013, T-035 and T-036 moved here on 2026-11-23 (ADR-017). T-026 and T-038 were deferred too and come last. Nothing here blocks T-055 except T-035 and T-036, which the launch gate needs (ADR-034).
 
 ### T-005e · Windows: the opened-file check can return a file outside the root
 
-- Status: todo, post-launch (Sreeram, 2026-12-05, ADR-026), unless it turns out to be a skip or crash bug
+- Status: todo, **on the v0.1.0 path** (Sreeram, 2026-12-11, ADR-034; it was post-launch under ADR-026). At minimum, refuse an out-of-root path with a diagnostic
 - Depends on: T-005b
 - Human review: yes (security)
 - Build: foundational (Opus), security. `discovery-race.test.ts > does not return a file opened through an external directory symlink` failed on `verify (windows-latest, Node 24)` in three CI runs on 2026-12-04 (image `windows-2025-vs2026` 20261129.326.1, Node v24.22.3): `discoverFiles` returned the content of a file outside the root (`expected true to be false`). It passed on a rerun on another runner, on every Node 22 run, and on 2026-12-01 (image 20261123.321.1). Hypothesis, not confirmed: `readFileOnce` trusts `dev` and `ino` equality between the opened handle and `statSync(path)`, and on Windows two different files can compare equal; the race test reverts its swap before `realpathSync` runs. First step: a diagnostic run on a branch that prints `dev`, `ino`, size, `mtimeMs` and `birthtimeMs` of the inside and outside files on the Windows runner. Then make the check stronger than inode equality (more fields on Windows, or another way to know which file the handle is), keeping every existing race test.
@@ -400,15 +510,6 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 - Note: besides the Node 26 rules, this task also carries `node24/url-parse`, `node24/child-process-shell-args`, `node24/openssl-security-level` and `node-any/md4-hash`. All of them are post-launch with it (ADR-013, Option A).
 - Build: `node24/url-parse`, `node24/child-process-shell-args`, `node24/openssl-security-level` (info), `node-any/md4-hash`, plus the statically detectable rules from T-024.
 - Done when: each rule has fixtures and a sourced catalog entry.
-
-### T-040 · GitHub Action
-
-- Status: todo
-- Depends on: T-033
-- Human review: yes (permissions and supply chain)
-- Note: at launch, the README's copy-paste workflow covers CI use (T-054). This packages it as `uses: neukee/neukee@v0`.
-- Build: `packages/action` with `action.yml`, esbuild bundle committed under `dist/`, inputs `targets`, `fail-on`, `sarif`, `path`; writes the markdown report to the job summary; documentation of required permissions. `validateReport` reads `schema/scan-report.v1.json` relative to its module, so if the bundle calls it, ship `schema/` next to the bundle and test that path.
-- Done when: the Action runs on a test repo, writes the summary, uploads SARIF when enabled, and fails the job only per `fail-on`.
 
 ### T-018 · Lockfile: Yarn Berry
 
@@ -454,7 +555,7 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 
 ### T-035 · Performance benchmark
 
-- Status: todo
+- Status: todo (needed by the launch gate, target 4: ADR-034)
 - Depends on: T-033
 - Human review: no
 - Build: a generated 100,000-line fixture (script, not committed output); measure time and peak memory.
@@ -462,7 +563,7 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 
 ### T-036 · Network-free end-to-end check in CI
 
-- Status: todo
+- Status: todo (needed by the launch gate, target 5: ADR-034)
 - Depends on: T-033
 - Human review: no
 - Build: a CI job that runs the CLI e2e tests with networking disabled (e.g. `unshare -n` on Linux).
@@ -484,7 +585,7 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 - Why this is not just a threshold (found 2026-12-06): the nightly mutation job has failed 13 of its last 14 runs, always in Stryker's initial test run. The first cause was T-033d (done). The second, reproduced locally with `pnpm exec stryker run --dryRunOnly`: once Stryker instruments `packages/scanner/src/gitignore.ts`, the hostile-rule matching tests run far slower and time out ("2,000 rules of many question marks", 5 s default, locally; the 60 s `reports once when the scan's matching budget runs out` test in `discovery.test.ts`, on CI). Stryker's own log recommends `ignoreStatic: true`, which would likely cut the run time sharply (a first full run is guessed at 25 to 60 minutes). Fix first, by tests and not by excluding the file: a per-test timeout that scales when Stryker runs them, or the same bounds measured in steps rather than seconds. A third (found by T-021b's Opus review, on a copy): Stryker's default type-check removal puts `// @ts-nocheck` at the top of fixture source files, which shifts line numbers (it fails `ast.test.ts` lines 485 and 491 on `main`); `disableTypeChecks: "packages/**/*.{js,ts}"` fixed it there (462 tests in 12 s, the mutation run in 1 min 6 s). Later causes may follow.
 - Done when: the nightly mutation job passes at 80%.
 
-## Phase 6 — Benchmark (by April 30, 2027)
+## Phase 6 — Benchmark (by launch + 19 weeks)
 
 ### T-056 · UpgradeBench
 
@@ -492,11 +593,11 @@ Deferred from launch by ADR-013 (Option A, 2026-11-22). The order is Sreeram's. 
 - Depends on: T-033 (collection can start earlier)
 - Human review: yes (each regression is checked against its GitHub issue)
 - Build: `bench/` with 50 real upgrade regressions from public GitHub issues (Node.js and Next.js majors, pg, Prisma, undici, ioredis): the repo and commit, the upgrade, the issue link, and a reproduction test. A runner reports catch rates for: tests alone, the scanner, record/replay tools where runnable, and the engine once it exists.
-- Done when: 50 cases reproduce; results table published in `bench/README.md` (target: public by April 30, 2027).
+- Done when: 50 cases reproduce; results table published in `bench/README.md` (target: public by launch + 19 weeks).
 
 ## Phase 7 — Post-launch expansion (ADR-031; not launch scope)
 
-Not counted in the launch total, and no change to the Dec 15 date. Dates are targets (Sreeram, 2026-12-06). Each framework or language ships as a rule pack, and is announced only after a validation run on real repositories (the T-050 method). Everything here is `todo`, and none of it starts before T-055.
+Not counted in the launch total. Dates are targets and launch has none (ADR-034). Each framework or language ships as a rule pack, and is announced only after a validation run on real repositories (the T-050 method). Everything here is `todo`, and none of it starts before T-055.
 
 ### P-000 · Make the schemas and the scanner ready for a second ecosystem
 
@@ -564,5 +665,5 @@ Not counted in the launch total, and no change to the Dec 15 date. Dates are tar
 
 ## Phase E — Engine (after launch; detailed later)
 
-- **E-001 Competitive spike (first):** in a small demo app, upgrade `pg` or `ioredis` by one major version and change behavior the tests don't assert. Run Tusk Drift's demo replay, Keploy and the Neukee approach (real database containers, no mock of the upgraded library). Record which tools catch the change. Due by Dec 31.
+- **E-001 Competitive spike (first):** in a small demo app, upgrade `pg` or `ioredis` by one major version and change behavior the tests don't assert. Run Tusk Drift's demo replay, Keploy and the Neukee approach (real database containers, no mock of the upgraded library). Record which tools catch the change. Due by launch + 2 weeks.
 - E-002 Recorder spike · E-003 Noise spike · E-004 Replay spike — see `docs/SPEC-ENGINE.md` §3. All: human review yes.

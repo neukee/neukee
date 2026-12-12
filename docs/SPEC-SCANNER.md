@@ -105,9 +105,9 @@ A finding is produced only if the rule's `applies` range is crossed by the upgra
 - **json:** exactly `ScanReport` from `packages/core`; validated against the exported JSON Schema in tests.
 - **sarif:** SARIF 2.1.0; one rule per catalog entry, `helpUri` = `sourceUrl`; uploadable with `github/codeql-action/upload-sarif`.
 
-## 4. GitHub Action (T-040, post-launch)
+## 4. GitHub Action (T-040 and T-040b)
 
-**At launch (ADR-013)** the README ships a copy-paste workflow instead: it installs and runs the CLI, writes SARIF, and uploads it to GitHub code scanning with the official upload action. The packaged Action below follows in the first two weeks after launch.
+**The packaged Action ships at launch (ADR-035,** which replaces ADR-013's copy-paste workflow). The tasks give the inputs, the pull-request comment and the permissions.
 
 ```yaml
 - uses: <org>/neukee@v0

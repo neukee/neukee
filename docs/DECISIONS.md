@@ -4,6 +4,69 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ---
 
+## ADR-036 · JSON and SARIF output (T-032), and a `skipped` flag on diagnostics (2026-12-12, Sreeram)
+
+- **Context:** T-032 (#50, session 2) adds `--format json` and `--format sarif`. Its done-when asks for SARIF that validates against the official schema. The decisions below are from the PR's "For Sreeram" section.
+- **Test-only dependency and vendored schema (approved):** `ajv` 8.20.0, exact pin, as a root `devDependency` used only by `sarif-schema.test.ts`. It is in no `packages/*/package.json` and no published tarball, so ADR-004's rule (no JSON Schema library at run time) stands. The official SARIF 2.1.0 schema is vendored under `fixtures/sarif/` with its URL, SHA-256 and licence (OASIS IPR, RF on RAND terms: accepted for a test-only fixture); a test fails if it stops matching the hash. It is draft-04, which ajv 8 can't read, so the test compiles a copy without the root `$schema` and `id` and with `validateFormats: false`: formats are not asserted. `ajv-draft-04` and `ajv-formats` were not taken.
+- **SARIF:** every region sends `endLine` equal to `startLine`, plus `endColumn` when known (a report has none). GitHub needs a location on every result, so a finding without a usable one points at `package.json` line 1. URIs are repo-relative with `uriBaseId` `%SRCROOT%`, never absolute, and there is no `originalUriBaseIds`. All text goes through the same cleaning as the other renderers. `renderSarif` takes the catalog entries, one rule per entry.
+- **JSON:** `renderJson` writes invisible and reordering characters as `\uXXXX`; the parsed value is unchanged.
+- **`executionSuccessful`:** #50 sets it to `false` on any error-level diagnostic. That misses warnings that mean something wasn't checked (a refused or oversized lockfile, a file nested too deeply).
+- **Decided (2026-12-12), a follow-up PR after #50 (session 2):** `Diagnostic` and the report schema get a **required `skipped` field** (a core type and schema change, approved). `executionSuccessful` is `false` whenever any file or check was skipped or not completed, whatever the diagnostic's level; warnings that skip nothing don't affect it. Tests for both. A new required field would bump `schemaVersion`; it stays 1 because nothing is published yet (ARCHITECTURE §5, the exception of ADR-022, which ends at the first npm release).
+- **Also decided (2026-12-12), in the same follow-up PR:**
+  - `executionSuccessful` is also `false` on any error-level diagnostic, so it is `false` when any diagnostic is `skipped` or an error.
+  - Symbolic links leave `stats.filesSkipped`, and their diagnostic gets `skipped: false`. That PR updates ADR-015's wording to match.
+  - A file a rule would read that is too large gets a diagnostic with `skipped: true` (an oversized source file is only counted today). Images and other files no rule reads stay counted only and don't make the scan incomplete.
+- **Consequences:** `--strict` (T-067) uses the same definition of incomplete (`skipped`, or an error), which settles that task's open point.
+
+## ADR-035 · v0.1.0 includes what daily use needs: launch gate item 7 (2026-12-12, Sreeram)
+
+- **Context:** Sreeram wants v0.1.0 to hold everything engineers need for real daily use, built and verified to the same standard, with no date. A check of TASKS.md, SPEC-SCANNER, ARCHITECTURE and the CLI found two areas with no task (baseline and suppression; a pull-request comment), three partly done (the Action and SARIF; monorepos; why, source and next step) and gaps in exit codes, targets and clean-scan output. Claude proposed the tasks; Sreeram approved all of them on 2026-12-12.
+- **Decision:** the launch gate of ADR-034 gets **item 7: the daily-use tasks below meet their done-when**: T-064 (every finding says why, its source and the next step), T-065 (baseline), T-066 (monorepos), T-067 (exit codes and `--fail-on`), T-068 (targets), T-069 (quiet output), T-040 (the GitHub Action, moved from post-launch) and T-040b (the pull-request comment). The launch total goes from 42 to 51: those eight, and T-052, which counts now that it is a launch requirement (Sreeram, 2026-12-12).
+- **Approved, schema:** `fix` is required in catalog entries; the report gets an optional `stats.findingsSuppressed`; `detected.frameworks` values become lists, not comma-joined strings; `neukee-baseline.json` is a new public file format and carries a format version field from day one. Retyping `detected.frameworks` would bump `schemaVersion`; it stays 1 under the compatibility policy's exception (ARCHITECTURE §5, ADR-022), which holds until the first npm release.
+- **Approved, CLI:** `neukee baseline`; `--baseline` and `--no-baseline`; `--fail-on info`; `--strict`; `node@22` as a target; short output for a clean scan, with today's text behind `--verbose` (this shortens ADR-021's coverage note in that case only).
+- **Approved, CI, permissions and security model:** the Action asks for `pull-requests: write` only when `comment: true` and `security-events: write` only when `sarif: true`. The comment step is the only network code in the project; it is Action-only, and a guard test proves that the scanner, the CLI and core never call the network. This is the one exception to "no network access in product code". No `pull_request_target` guidance. **A person reviews the Action's security (T-052) before launch**, which replaces "not a launch blocker" (ADR-013).
+- **Changes to existing tasks:** T-019 is followed by T-066; T-050's validation set holds at least two monorepos and checks every output format; T-054 documents the baseline, exit codes, targets and `uses: neukee/neukee@v0`, which replaces ADR-013's copy-paste workflow; T-032 may later add SARIF `partialFingerprints` from T-065's fingerprint.
+- **Order:** T-064, T-019, T-066, T-022 and T-023, T-032 (session 2, already under way), T-067 to T-069, T-065, T-040, T-040b. One builder at a time. Work already in flight keeps its place ahead of T-064 (#37, then T-020, then T-011 and T-012, per ADR-034).
+- **Out of v0.1.0:** the behavioral engine, fleet mode, signed reports, CI systems other than GitHub, other languages.
+- **Open:** which diagnostics mean a scan was incomplete for `--strict` (settled the same day by ADR-036's `skipped` flag).
+
+## ADR-034 · Launch gate replaces dates (2026-12-11, Sreeram)
+
+- **Context:** the plan had a launch date, Tuesday Dec 15 (ADR-024), with a Dec 10 decision point and a fallback that turned source parsing off if T-022 and T-023 weren't merged (ADR-026). On 2026-12-08 Sreeram said dates don't drive the work (ADR-033). On 2026-12-11 he changed direction: no launch date.
+- **Decision:** v0.1.0 ships when it meets a quality gate, not on a date. This supersedes the Dec 15 date (ADR-024) and the ADR-026 schedule, decision point and fallback. The gate, all of it:
+  1. **Every launch target in `docs/SPEC-SCANNER.md` §5 is met** (ten targets: precision, zero crashes, sourced catalog, time and memory, no network, determinism, coverage, platforms, install footprint, docs).
+  2. **T-050 and T-051 are done:** the validation set is scanned, and precision and recall are measured and published, misses included (false positives and missed breaking changes both listed).
+  3. **Zero crashes or hangs** on the validation corpus and on the crash payloads in `fixtures/repos/parser-crash/`.
+  4. **Every catalog entry has an official source URL.**
+  5. **No absolute paths, secrets or file contents in any report.**
+  6. **A clean `npx` install works on Node 22, 24 and 26.**
+- **Thresholds:** target 1's precision of at least 90% stands as written in the spec. No recall threshold, and no other precision or recall figure, is set here. Claude proposes them once T-050 has produced data, and Sreeram decides them in a new ADR.
+- **Also decided (2026-12-11):**
+  - **No flip of `CHECK_SOURCE_FILES`.** T-022, T-023 and T-021c (the total parse-time budget) are back on the v0.1.0 path. The switch stays in `scan()` as a safety switch, on.
+  - **One builder at a time, as `CLAUDE.md` says.** ADR-033 is not amended: up to three PRs may be in review. Session 2 keeps independent tasks in its own worktree.
+  - **CodeRabbit is a gate again for parser PRs** (#45, #37, T-022, T-023): merge waits for its review of the head, when the free limit refills. ADR-030's skip rule still covers other PRs.
+    Since 2026-12-12 (Sreeram) a parser PR is defined, not listed: "any PR that changes code reading untrusted input: lockfile and manifest readers, the parse child process and its limits, AST code, and source-file rules" (CLAUDE.md "Merging"). T-021c is one.
+  - **Order:** #45; the wrap branch with this ADR; #47; then T-020, T-019 (after #37), T-032 (session 2), then T-021c, T-022 and T-023.
+- **Approved later the same day (Sreeram, 2026-12-11):**
+  - **The four missing gate checks become tasks** (CI change approved): T-061 (a coverage step; the six gitignore timing tests are fixed so they pass under `--coverage`, never skipped), T-062 (a dependency-count check), T-063 (a clean-install check with a Node 26 CI leg), and recall and publication added to T-050's done-when.
+  - **T-005e is fixed before v0.1.0**, at minimum by refusing out-of-root paths with a diagnostic. It joins the launch path.
+  - **T-020's second pnpm signal:** `onlyBuiltDependencies`, verified against pnpm's official documentation first, with the finding naming which signal fired. The wording guard in TASKS stands.
+  - **Dec 15 references** in `README.md`, `CLAUDE.md` line 3, the checkpoint skill, `docs/WORKFLOW.md` and `docs/ARCHITECTURE.md` now point at this gate; the BRIEF rows from Dec 31 to Apr 30 read "launch + N weeks".
+  - **Queue:** session 1 finishes #37's fixes and T-020, then T-011 and T-012, with T-019 after #37 merges; session 1 starts nothing new until T-032 (session 2) is in review.
+  - **The launch total of 38 is confirmed;** with T-005e, T-061, T-062 and T-063 it is 42.
+- **Consequences:**
+  - The dated checkpoints in `docs/BRIEF.md` §7 (Dec 14, Dec 15) point at the gate instead, and the later rows count from launch. Dec 15 plus whole weeks: Dec 31 is +2, Jan 31 +7, Feb 28 +11, Mar 31 +15, Apr 30 +19. The "Company goal for April 30, 2027" line is tied to Node 22's end of life, an external date, and is unchanged.
+  - The launch total is 42: the 36 counted until now, plus T-035 (time and memory, target 4), T-036 (no network in CI, target 5), T-005e, T-061, T-062 and T-063. `docs/PROGRESS.md` carries the gate checklist.
+  - `.claude/skills/checkpoint/SKILL.md` line 14 is also changed by PR #40 (to Dec 15 and Dec 14). This PR changes the same line to the gate wording, so #40 is rebased on `main` after this merges and drops that hunk.
+
+---
+
+## ADR-033 · Up to three PRs in review for now; two waivers; dates don't drive work (2026-12-08, Sreeram)
+
+- **Context:** two PRs sat in review (#37, #45), so `CLAUDE.md`'s limit of one building and one in review left nothing to start.
+- **Decision:** for now, up to three PRs may be in review while one task is built, each in its own worktree. `CLAUDE.md` is not edited. #37's size (416 changed source lines) is waived. #45 merges on an Opus PASS, accepting its size and its security-model change; a total parse-time budget becomes T-021c; the `CHECK_SOURCE_FILES` switch stays. Sreeram also said launch dates don't drive the work.
+- **Consequences:** the question for #45 gave its size as about 430 lines; the reviewer counts 463 at `ff4b0d7`. Claude reads the approval as covering that figure and has said so. Whether ADR-026's Dec 10 switch still applies is not decided here.
+
 ## ADR-030 · Decisions of 2026-12-06: accepted limits, CI timeouts, the audit rule, merging while CodeRabbit is rate-limited, pnpm signals (Sreeram)
 
 - **Context:** answers to the REVIEW-QUEUE items that waited on Sreeram, and two instructions given while the free CodeRabbit allowance was used up.
@@ -13,6 +76,7 @@ One entry per decision that changes architecture, dependencies, schemas, targets
   - **`timeout-minutes` on every CI job is approved** and landed in PR #41 (`df0bdf4`). Sreeram approved the change, not the numbers; Claude chose them from observed run times: verify 15, quality 10, preview 10, scorecard 10, nightly mutation 120. The last is an estimate (a full run is guessed at 25 to 60 minutes, and a run killed by the limit loses its report), so it is tightened to about twice the first green run (T-038).
   - **`pnpm audit`:** advisories in runtime dependencies are fixed before launch; dev-only ones are listed for Sreeram, who decides. `pnpm audit --prod` is clean (2026-12-06). The nine advisories found are all under `@stryker-mutator/core` 10.1.1 (REVIEW-QUEUE).
   - **CodeRabbit's free review allowance is used up, so it doesn't block a merge.** A PR that passes the four-line check, has green CI and carries the reviewer's PASS for its head SHA merges without waiting for CodeRabbit; the PR and PROGRESS say "CodeRabbit skipped: rate limit". At most one `@coderabbitai review` an hour is requested when the allowance refills, parser PRs first (#37, #45). Nothing else in "Merging" changes: `.claude/` changes, CI changes, new dependencies and core type or schema changes still need Sreeram, and `CLAUDE.md` keeps its wording until he approves an edit.
+    He approved the edit on 2026-12-12 (#49): the exception, its pointer in "Merge only when", and the definition of a parser PR.
   - **T-020 and pnpm:** emit the diagnostic when the lockfile records no install-script flag (`noInstallScriptFlag`, ADR-029). Then, after reading pnpm's official documentation, use `onlyBuiltDependencies` (in `package.json` under `pnpm`, and in `pnpm-workspace.yaml`) as a second signal, and say in the finding which signal fired. **Caveat found 2026-12-07:** pnpm's current documentation says `onlyBuiltDependencies` was removed in pnpm 11 in favor of `allowBuilds` in `pnpm-workspace.yaml`, with no `pnpm` field in `package.json`; the 9.x and 10.x pages that would confirm the older setting could not be fetched. The signal waits for Sreeram's decision (REVIEW-QUEUE) and for the pages to be read.
 - **Consequences:** In REVIEW-QUEUE the answered rows (the races, the depth cap, the timeouts, the pnpm signal) move to "Reviewed"; the audit row stays under "Waiting" for the dev-only advisories. The pnpm signal is T-020's to build, and its catalog entry still needs an official source read first.
 
@@ -75,6 +139,8 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ## ADR-026 · Keep Dec 15; the Dec 10 decision point (2026-12-05)
 
+- **Superseded by ADR-034 (2026-12-11):** the Dec 15 date, the Dec 10 decision point and the fallback no longer apply. The record below stands as history.
+
 - **Context:** on 2026-12-05, 18 of 35 launch tasks were done with 10 days to launch, at about 1.2 tasks a day against the 1.7 needed. Sreeram was offered two options: run both sessions in parallel and defer T-011 and T-012 if still behind on Dec 8, or move launch to Dec 22. Source files are hostile input, and the AST rules (T-022, T-023) can't ship until the parse can be stopped when it runs away.
 - **Decision (Sreeram, 2026-12-05):**
   - **Launch stays Tuesday, Dec 15.** Both sessions work in parallel: session 2 builds T-021, then T-021b (parse in a killable process), then T-022 and T-023; session 1 builds T-015b, T-016, T-020, T-019 and T-032.
@@ -102,6 +168,8 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 - **Consequences:** T-015b raises discovery's cap to 16 MiB for the known lockfile names (the parser accepts up to 16 MiB; discovery stops at 1 MiB). T-016 returns the same `LockedPackage`. T-019 wires the reader into `scan()`. T-020 reads `line`, `direct` and `hasInstallScript`, and decides on workspace install scripts. Three ideas that touch CI or review configuration are logged in REVIEW-QUEUE, not acted on.
 
 ## ADR-024 · Launch moves to Tuesday, Dec 15, with the full scope (2026-11-30)
+
+- **The Dec 15 date is superseded by ADR-034 (2026-12-11):** launch waits for the gate, not a date. The full-scope decision stands.
 
 - **Context:** ADR-013 set launch for Tuesday, Dec 8 and the validation checkpoint for Dec 7. ADR-017 (2026-11-23) made Dec 15 the fallback: if the pace stayed more than 3 days behind, propose moving launch rather than cutting validation. PROGRESS (2026-11-26) recorded the pace at about 1 task a day against the 1.7 needed.
 - **Decision (Sreeram, 2026-11-30, confirmed 2026-12-01):** launch moves to Tuesday, Dec 15, 2026 (the ADR-017 fallback). The full scope stays and no quality is cut: the catalog is not trimmed to ten changes, and validation on 10 public repositories still comes first. The validation checkpoint moves from Dec 7 to Dec 14. This supersedes the dates, not the scope decisions, in ADR-013.
