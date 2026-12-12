@@ -241,7 +241,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-016 · Lockfile: pnpm-lock.yaml
 
-- Status: in review (session 1, PR #37, head `790a0fb`). Opus: `PASS (reviewed 790a0fb)`, conditional on the size waiver, which Sreeram gave on 2026-12-08 at 416 source lines (ADR-033). Not mergeable yet: 6 open CodeRabbit threads (REVIEW-QUEUE) and a conflict with `main` in `docs/DECISIONS.md`.
+- Status: done (PR #37, `aad4bf5`, 2026-12-12; ADR-029; two Minor CodeRabbit follow-ups are in REVIEW-QUEUE)
 - Depends on: T-015
 - Human review: no
 - Build: lockfile versions 6, 7 (if present), 9; importers for workspaces.
@@ -338,16 +338,17 @@ Guardrails (Sreeram, 2026-11-23):
 - Depends on: T-030, T-033 (adds `--format json` and `--format sarif` to the CLI)
 - Human review: no
 - Note: findings may have no `locations` (repo-wide). Check whether GitHub code scanning needs a location on every SARIF result; if it does, use a documented fallback (for example the manifest that declared the version). Set `run.columnKind: "utf16CodeUnits"` explicitly, to match the report's columns (ADR-011).
+- Follow-up PR after #50 (session 2, ADR-036): required `skipped` field on `Diagnostic` and in the report schema; `executionSuccessful` is `false` whenever any file or check was skipped or not completed, whatever the level; warnings that skip nothing don't affect it; tests for both. A skip that has no diagnostic today (an oversized source file is only counted) needs one when a rule would read that file.
 - Later, additive (ADR-035): SARIF `partialFingerprints` from T-065's fingerprint.
 - Done when: JSON output validates against the schema; SARIF validates against the SARIF 2.1.0 schema (vendored copy) and uploads cleanly in a test repo (manual check, note it in PROGRESS).
 
 ### T-067 · Exit codes and `--fail-on`, complete and pinned
 
 - Status: todo (launch gate item 7; ADR-035)
-- Depends on: T-032
+- Depends on: T-032 and its `skipped` follow-up
 - Human review: no
 - Build: routine (Sonnet). Add `--fail-on info`, and `--strict`, which exits 1 when the scan was incomplete. Without `--strict` the summary says "Scan incomplete: N problems may hide findings". Exit codes are listed in `--help` and the README.
-- **Open point, settle before building (session 1, 2026-12-12):** the approved proposal counted an "error-level diagnostic" as incomplete, but a lockfile the reader refuses, which hides every dependency, is reported as a `warning`. So which diagnostics mean "something wasn't checked" must be defined first, and Sreeram decides (recommended: those diagnostics become `error`; no schema change).
+- "Incomplete" means a diagnostic with `skipped` set (ADR-036, the T-032 follow-up), whatever its level.
 - Done when: a table test covers each severity × `--fail-on` level × format × `--output`.
 - Tests: each class of usage error exits 2; a forced internal error exits 3; an incomplete scan exits 0 without `--strict` and 1 with it; a test checks that the README's exit-code table matches `--help`.
 

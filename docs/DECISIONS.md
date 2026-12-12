@@ -4,6 +4,16 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ---
 
+## ADR-036 · JSON and SARIF output (T-032), and a `skipped` flag on diagnostics (2026-12-12, Sreeram)
+
+- **Context:** T-032 (#50, session 2) adds `--format json` and `--format sarif`. Its done-when asks for SARIF that validates against the official schema. The decisions below are from the PR's "For Sreeram" section.
+- **Test-only dependency and vendored schema (approved):** `ajv` 8.20.0, exact pin, as a root `devDependency` used only by `sarif-schema.test.ts`. It is in no `packages/*/package.json` and no published tarball, so ADR-004's rule (no JSON Schema library at run time) stands. The official SARIF 2.1.0 schema is vendored under `fixtures/sarif/` with its URL, SHA-256 and licence (OASIS IPR, RF on RAND terms: accepted for a test-only fixture); a test fails if it stops matching the hash. It is draft-04, which ajv 8 can't read, so the test compiles a copy without the root `$schema` and `id` and with `validateFormats: false`: formats are not asserted. `ajv-draft-04` and `ajv-formats` were not taken.
+- **SARIF:** every region sends `endLine` equal to `startLine`, plus `endColumn` when known (a report has none). GitHub needs a location on every result, so a finding without a usable one points at `package.json` line 1. URIs are repo-relative with `uriBaseId` `%SRCROOT%`, never absolute, and there is no `originalUriBaseIds`. All text goes through the same cleaning as the other renderers. `renderSarif` takes the catalog entries, one rule per entry.
+- **JSON:** `renderJson` writes invisible and reordering characters as `\uXXXX`; the parsed value is unchanged.
+- **`executionSuccessful`:** #50 sets it to `false` on any error-level diagnostic. That misses warnings that mean something wasn't checked (a refused or oversized lockfile, a file nested too deeply).
+- **Decided (2026-12-12), a follow-up PR after #50 (session 2):** `Diagnostic` and the report schema get a **required `skipped` field** (a core type and schema change, approved). `executionSuccessful` is `false` whenever any file or check was skipped or not completed, whatever the diagnostic's level; warnings that skip nothing don't affect it. Tests for both. A new required field would bump `schemaVersion`; it stays 1 because nothing is published yet (ARCHITECTURE §5, the exception of ADR-022, which ends at the first npm release).
+- **Consequences:** `--strict` (T-067) reads the same flag, which settles that task's open point.
+
 ## ADR-035 · v0.1.0 includes what daily use needs: launch gate item 7 (2026-12-12, Sreeram)
 
 - **Context:** Sreeram wants v0.1.0 to hold everything engineers need for real daily use, built and verified to the same standard, with no date. A check of TASKS.md, SPEC-SCANNER, ARCHITECTURE and the CLI found two areas with no task (baseline and suppression; a pull-request comment), three partly done (the Action and SARIF; monorepos; why, source and next step) and gaps in exit codes, targets and clean-scan output. Claude proposed the tasks; Sreeram approved all of them on 2026-12-12.
@@ -14,7 +24,7 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 - **Changes to existing tasks:** T-019 is followed by T-066; T-050's validation set holds at least two monorepos and checks every output format; T-054 documents the baseline, exit codes, targets and `uses: neukee/neukee@v0`, which replaces ADR-013's copy-paste workflow; T-032 may later add SARIF `partialFingerprints` from T-065's fingerprint.
 - **Order:** T-064, T-019, T-066, T-022 and T-023, T-032 (session 2, already under way), T-067 to T-069, T-065, T-040, T-040b. One builder at a time. Work already in flight keeps its place ahead of T-064 (#37, then T-020, then T-011 and T-012, per ADR-034).
 - **Out of v0.1.0:** the behavioral engine, fleet mode, signed reports, CI systems other than GitHub, other languages.
-- **Open:** whether T-052 counts in the launch total (the 50 approved doesn't include it; counting it makes 51); which diagnostics mean a scan was incomplete for `--strict` (T-067: a refused lockfile is a `warning` today, so "error-level" would miss it).
+- **Open:** whether T-052 counts in the launch total (the 50 approved doesn't include it; counting it makes 51); which diagnostics mean a scan was incomplete for `--strict` (settled the same day by ADR-036's `skipped` flag).
 
 ## ADR-034 · Launch gate replaces dates (2026-12-11, Sreeram)
 
