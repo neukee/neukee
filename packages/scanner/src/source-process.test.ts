@@ -119,11 +119,13 @@ describe("sourceChecker, with the real child", { timeout: 60_000 }, () => {
 
   it("stops a file that makes the parser use too much memory, and checks the files around it", () => {
     // Left alone this reaches 5 GB; V8's own cap (--max-old-space-size) doesn't prevent that.
-    const diagnostics = check([
-      broken("a.ts"),
-      { path: "bomb.js", content: OUT_OF_MEMORY },
-      broken("c.ts"),
-    ]);
+    const diagnostics = check(
+      [broken("a.ts"), { path: "bomb.js", content: OUT_OF_MEMORY }, broken("c.ts")],
+      {
+        // Far above the 2 seconds: on a loaded runner the time limit must not fire first.
+        limits: { fileMs: 30_000, memoryMb: 1024 },
+      },
+    );
     expect(diagnostics).toEqual([
       syntaxError("a.ts"),
       {
@@ -366,10 +368,18 @@ describe("sourceChecker, with a child that misbehaves", { timeout: 60_000 }, () 
     const comment = `/*${"x".repeat(1_000_000)}*/`;
     const files = Array.from({ length: 19 }, (_, i) => ({ path: `src/${i}.ts`, content: comment }));
     const sizes = check(files, { entry: stub("batch-size.mjs"), limits }).map((d) => d.message);
-    expect(sizes).toEqual(["batch of 17", "batch of 2"]);
+    expect(sizes).toEqual(["batch of 16", "batch of 3"]);
     const huge = { path: "src/huge.ts", content: `/*${"x".repeat(20 * 1024 * 1024)}*/` };
     const alone = check([huge], { entry: stub("batch-size.mjs"), limits });
     expect(alone.map((d) => d.message)).toEqual(["batch of 1"]);
+  });
+
+  it("counts the 16 MiB in bytes, not in characters", () => {
+    // 300,000 three-byte characters: 900,004 bytes a file, so 18 fit under 16 MiB and 19 don't.
+    const comment = `/*${"\u4e2d".repeat(300_000)}*/`;
+    const files = Array.from({ length: 32 }, (_, i) => ({ path: `src/${i}.ts`, content: comment }));
+    const sizes = check(files, { entry: stub("batch-size.mjs"), limits }).map((d) => d.message);
+    expect(sizes).toEqual(["batch of 18", "batch of 14"]);
   });
 
   it("kills a child that never answers, after the limit for the batch", () => {
