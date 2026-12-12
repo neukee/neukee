@@ -338,7 +338,7 @@ Guardrails (Sreeram, 2026-11-23):
 - Depends on: T-030, T-033 (adds `--format json` and `--format sarif` to the CLI)
 - Human review: no
 - Note: findings may have no `locations` (repo-wide). Check whether GitHub code scanning needs a location on every SARIF result; if it does, use a documented fallback (for example the manifest that declared the version). Set `run.columnKind: "utf16CodeUnits"` explicitly, to match the report's columns (ADR-011).
-- Follow-up PR after #50 (session 2, ADR-036): required `skipped` field on `Diagnostic` and in the report schema; `executionSuccessful` is `false` whenever any file or check was skipped or not completed, whatever the level; warnings that skip nothing don't affect it; tests for both. A skip that has no diagnostic today (an oversized source file is only counted) needs one when a rule would read that file.
+- Follow-up PR after #50 (session 2, ADR-036): required `skipped` field on `Diagnostic` and in the report schema; `executionSuccessful` is `false` whenever any file or check was skipped or not completed, whatever the level, and on any error-level diagnostic; warnings that skip nothing don't affect it; tests for both. A file a rule would read that is skipped without a diagnostic today (an oversized source file) gets one; unread files such as images stay counted only. Symbolic links leave `stats.filesSkipped` and get `skipped: false`, and the PR updates ADR-015's wording.
 - Later, additive (ADR-035): SARIF `partialFingerprints` from T-065's fingerprint.
 - Done when: JSON output validates against the schema; SARIF validates against the SARIF 2.1.0 schema (vendored copy) and uploads cleanly in a test repo (manual check, note it in PROGRESS).
 
@@ -348,7 +348,7 @@ Guardrails (Sreeram, 2026-11-23):
 - Depends on: T-032 and its `skipped` follow-up
 - Human review: no
 - Build: routine (Sonnet). Add `--fail-on info`, and `--strict`, which exits 1 when the scan was incomplete. Without `--strict` the summary says "Scan incomplete: N problems may hide findings". Exit codes are listed in `--help` and the README.
-- "Incomplete" means a diagnostic with `skipped` set (ADR-036, the T-032 follow-up), whatever its level.
+- "Incomplete" means a diagnostic with `skipped` set, whatever its level, or an error-level diagnostic (ADR-036, the T-032 follow-up).
 - Done when: a table test covers each severity × `--fail-on` level × format × `--output`.
 - Tests: each class of usage error exits 2; a forced internal error exits 3; an incomplete scan exits 0 without `--strict` and 1 with it; a test checks that the README's exit-code table matches `--help`.
 

@@ -14,7 +14,7 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
   - `t-011` (`t-011-dockerfile-sources`, `d60c10d`): created, nothing written; parked while another task builds.
   - `t-020` (`t-020-native-addons`, `6430c1c`): local only, stacked on #37.
   - `claude-skills` (PR #40). Dependabot #42 to #44 are open and untouched.
-- **Last finished:** #46 (`e7d157e`, the T-050 answer key) and #39 (`d60c10d`, docs). MVP: 22 of 50 launch tasks done (44%; T-016 merged 2026-12-12); ADR-035 (2026-12-12) added T-064 to T-069, T-040 and T-040b. The total was 36 until ADR-034 added T-035, T-036, T-005e, T-061, T-062 and T-063, which the gate needs (Sreeram confirmed 38, then approved the other four).
+- **Last finished:** #46 (`e7d157e`, the T-050 answer key) and #39 (`d60c10d`, docs). MVP: 22 of 51 launch tasks done (43%; T-016 merged 2026-12-12, and T-052 counts from that day); ADR-035 (2026-12-12) added T-064 to T-069, T-040 and T-040b. The total was 36 until ADR-034 added T-035, T-036, T-005e, T-061, T-062 and T-063, which the gate needs (Sreeram confirmed 38, then approved the other four).
 - **Direction (Sreeram, 2026-12-11, ADR-034; approvals later the same day are in the ADR):** no launch date; v0.1.0 ships when the launch gate below is met. No `CHECK_SOURCE_FILES` flip; T-022, T-023 and T-021c are on the path. One builder at a time. CodeRabbit is a gate again for parser PRs.
 - **Exact next step, in order (Sreeram's order):**
   1. **#45** (T-021b): Opus `PASS (reviewed ff4b0d7)`, CI green. CodeRabbit is a gate: `@coderabbitai review` requested on 2026-12-11. Merge when it has reviewed `ff4b0d7` and every thread is resolved. Tell session 2 first: `--delete-branch` removes its `t-021b` worktree.
@@ -26,7 +26,7 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
 - **Standing instructions (Sreeram) not in CLAUDE.md:**
   - At the start of each task, say in one line whether it's foundational (Sreeram uses Opus) or routine (he switches to Sonnet).
   - Every catalog-entry PR summary gives the official source URL and the single sentence from it that justifies the rule.
-  - Report only overall MVP progress, as launch tasks done out of the launch total (35 on 2026-12-05, T-052 excluded because it is post-launch; 28 on 2026-11-25), never step progress (replaces "every 10%").
+  - Report only overall MVP progress, as launch tasks done out of the launch total (51 from 2026-12-12, T-052 included; 35 on 2026-12-05 without it), never step progress (replaces "every 10%").
   - Launch has no date (Sreeram, 2026-12-11, ADR-034): v0.1.0 ships when the launch gate is met. No date-driven cuts; approvals and rules are unchanged.
   - Claude in the chat works in parallel (Sreeram, 2026-11-27): T-050 prep (the answer-key list of 10 to 20 real repositories with merged Next 16 / Node 24 to 26 upgrades and what broke), official-source research for the remaining catalog rules, and first drafts of the launch docs. It doesn't touch `packages/` or open code PRs; its work lands in `docs/validation/` and `docs/research/` on its own branch. **Check it before use**: a catalog entry still needs the official source fetched and read here (CLAUDE.md), and a validation answer must be checked against the repository.
   - **Two Claude Code sessions (Sreeram, 2026-11-27).** Session 1 (this one) is the only one that edits `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/REVIEW-QUEUE.md` and `docs/DECISIONS.md`, and the only one that merges. Session 2 builds T-015 in its own worktree (`../neukee-wt/t-015`) and puts decisions, questions and follow-ups in its PR description under "For Sreeram"; session 1 records them. Files session 2 avoids: `packages/cli`, `catalog/`, `CLAUDE.md`, `.claude/`, `.github/`, and the root `package.json` and `pnpm-lock.yaml` except for the `fast-check` dev dependency (ADR-007).
@@ -36,7 +36,7 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
   3. Dependabot #42 to #44: the details were given on 2026-12-11 (runtime: only #44, `oxc-parser`); his decision is open.
   4. `CLAUDE.md` "Merging" against ADR-030 and ADR-034: the texts were quoted on 2026-12-11; his decision is open.
   5. The nine dev-only `pnpm audit` advisories (GitHub lists seven, all dev-scope).
-- **Next dated checkpoint:** none. The launch gate replaces the dates (ADR-034). 28 launch tasks remain of 50.
+- **Next dated checkpoint:** none. The launch gate replaces the dates (ADR-034). 29 launch tasks remain of 51.
 
 ## Dated checkpoints
 
