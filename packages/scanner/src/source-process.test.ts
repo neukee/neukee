@@ -117,24 +117,41 @@ describe("sourceChecker, with the real child", { timeout: 60_000 }, () => {
     expect(diagnostics).toEqual([syntaxError("a.ts"), crashed("bomb.js"), syntaxError("c.ts")]);
   });
 
-  it("stops a file that makes the parser use too much memory, and checks the files around it", () => {
-    // Left alone this reaches 5 GB; V8's own cap (--max-old-space-size) doesn't prevent that.
-    const diagnostics = check(
-      [broken("a.ts"), { path: "bomb.js", content: OUT_OF_MEMORY }, broken("c.ts")],
-      {
-        // Far above the 2 seconds: on a loaded runner the time limit must not fire first.
-        limits: { fileMs: 30_000, memoryMb: 1024 },
-      },
-    );
+  // Left alone this reaches 5 GB; V8's own cap (--max-old-space-size) doesn't prevent that. Which
+  // limit stops it first depends on the machine: a loaded one can pass 2 seconds before 1,024 MB.
+  it("stops a file whose memory runs away, and checks the files around it", () => {
+    const stopped = (reason: string): Diagnostic => ({
+      level: "error",
+      message: `Checking this file ${reason}, so it was stopped and findings in it are missing.`,
+      file: "bomb.js",
+    });
+    const diagnostics = check([
+      broken("a.ts"),
+      { path: "bomb.js", content: OUT_OF_MEMORY },
+      broken("c.ts"),
+    ]);
+    expect(diagnostics).toHaveLength(3);
+    expect(diagnostics[0]).toEqual(syntaxError("a.ts"));
+    expect([
+      stopped("made the parser use more than 1024 MB of memory"),
+      stopped("took longer than 2 seconds"),
+    ]).toContainEqual(diagnostics[1]);
+    expect(diagnostics[2]).toEqual(syntaxError("c.ts"));
+  });
+
+  // The memory limit without the clock: the child is already over 1 MB when parsing starts, so
+  // how fast memory grows can't matter, and the time limit is out of reach.
+  it("stops a file at the memory limit", () => {
+    const diagnostics = check([{ path: "bomb.js", content: OUT_OF_MEMORY }], {
+      limits: { fileMs: 60_000, memoryMb: 1 },
+    });
     expect(diagnostics).toEqual([
-      syntaxError("a.ts"),
       {
         level: "error",
         message:
-          "Checking this file made the parser use more than 1024 MB of memory, so it was stopped and findings in it are missing.",
+          "Checking this file made the parser use more than 1 MB of memory, so it was stopped and findings in it are missing.",
         file: "bomb.js",
       },
-      syntaxError("c.ts"),
     ]);
   });
 
