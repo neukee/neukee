@@ -119,6 +119,12 @@ One row per finished task. Size: S (under 1 session), M (1–2 sessions), L (3+)
 
 Sreeram's notes and each session's summary. Newest first.
 
+### 2026-12-17 · The first run on real repositories; CodeRabbit is advisory
+
+- **Decision (Sreeram):** CodeRabbit no longer gates a merge (ADR-037); the MVP is checked on real repositories first.
+- **#45** (T-021b): Opus `PASS (reviewed 8a56187)` after a CHANGES REQUIRED on `87fa5bd` (a memory-test limit that would miss a lax check, a redundant guard, an untested boundary), then Sonnet `PASS (reviewed d180085)` on the comment-only head. CodeRabbit's three Minor findings are fixed. CI: the Windows race of T-005e failed once on the head and passed on rerun; it has now failed on three PRs.
+- **First real run** (integration build of #45, #50 and T-020 part 1; six answer-key repositories at their pre-upgrade commits; 0.2 to 0.3 s each, no crash, no hang): the answer key's `muxinc/guestbook` source disagreement (`.nvmrc` 24 against `engines.node` 22.x) is found; `sluginashell/CloudPaw`'s `better-sqlite3` install script is found; `Rockhopper-Co/mcp-server`'s Node 20 pin is reported below target and past end of life; three real syntax errors in `which-glp` are reported as diagnostics (a `*/2` inside a doc comment). Not found, because the rules aren't built yet: the Next.js 16 changes (`middleware.ts` to `proxy.ts`, `next lint`) in `komma-systems/website`; and `which-glp`'s `engines.node >=22` against a `.nvmrc` of 24 is allowed by ADR-020 (24 satisfies it). Noise: `esbuild` and `fsevents` are flagged in four of six repositories; pnpm 9 lockfiles give only a warning until T-020 part 2.
+
 ### 2026-12-12 · #37 passes Opus; #45 merged with main; T-020 and T-032 approved
 
 - **#37 (T-016):** CodeRabbit's second and third rounds are fixed (a plain `<<` key, escapes in keys, a tab before a comment or after a colon, extra spaces in a compact mapping, a dependency with no `version`, a version 9 top-level block ignored with a warning). Every refusal is one warning that names the lockfile, the reason and what to do (Sreeram's condition). Opus: PASS (reviewed 77f1f87e10a6510597a758e9b18e4d389492b42c), 298 tests, 528 changed source lines (approved). One more CodeRabbit request after 04:34 IST, merge after it reviews that head, later findings to REVIEW-QUEUE (third-round rule). Accepted for v0.1.0: a key pnpm double-quotes with an escape refuses the whole lockfile, with a warning (logged).

@@ -4,6 +4,12 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ---
 
+## ADR-037 · CodeRabbit is advisory, and the first check is the MVP on real repositories (2026-12-17, Sreeram)
+
+- **Context:** waiting for CodeRabbit's hourly allowance held up #45 for days, and the tool's cost in time and credits grew. Sreeram (2026-12-17): "if catching up with CodeRabbit is taking a lot of credits, time and costing the tool money and work, then use CodeRabbit whenever it is needed, I need to check if the MVP actually works on real repositories."
+- **Decision:** no merge waits for CodeRabbit, parser PRs included. This replaces ADR-034's gate for parser PRs and makes ADR-030's exception moot. What gates a merge: green CI, the reviewer's PASS for the head (Opus for hostile-input code, Sonnet otherwise), the four-line check, and resolved review threads. CodeRabbit is requested when it is useful and its allowance is free; its findings are read and real ones are fixed, but its review is not waited for. The `CLAUDE.md` wording (#49) is pending his approval of the new text.
+- **First check:** an integration build (#45, #50 and T-020 part 1, not merged) was run on six repositories of the validation answer key at their pre-upgrade commits. See PROGRESS, 2026-12-17.
+
 ## ADR-036 · JSON and SARIF output (T-032), and a `skipped` flag on diagnostics (2026-12-12, Sreeram)
 
 - **Context:** T-032 (#50, session 2) adds `--format json` and `--format sarif`. Its done-when asks for SARIF that validates against the official schema. The decisions below are from the PR's "For Sreeram" section.
