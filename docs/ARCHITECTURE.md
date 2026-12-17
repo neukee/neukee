@@ -8,10 +8,10 @@ This document is the source of truth for how the system is built. If code and th
 
 A verification tool for dependency, runtime and framework upgrades in Node.js and Next.js applications. It is delivered in two products that share one core:
 
-| Product     | Release                           | What it does                                                                                                                                         | Runs where                                                       |
-| ----------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| **Scanner** | v0a (launch target: Dec 15, 2026) | Static analysis: reads lockfiles, runtime config, deployment config and source code; reports what blocks a target upgrade (e.g. Node 24, Next.js 16) | A developer's machine (CLI) or the customer's CI (GitHub Action) |
-| **Engine**  | v0b (after the scanner launch)    | Runs the old and new versions side by side on the customer's tests and reports behavioral differences                                                | The customer's CI only                                           |
+| Product     | Release                                     | What it does                                                                                                                                         | Runs where                                                       |
+| ----------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| **Scanner** | v0a (launches when the ADR-034 gate is met) | Static analysis: reads lockfiles, runtime config, deployment config and source code; reports what blocks a target upgrade (e.g. Node 24, Next.js 16) | A developer's machine (CLI) or the customer's CI (GitHub Action) |
+| **Engine**  | v0b (after the scanner launch)              | Runs the old and new versions side by side on the customer's tests and reports behavioral differences                                                | The customer's CI only                                           |
 
 Both are **local-first**: no server, no database, no account, no network calls. This is a deliberate product decision (privacy, security review, EU buyers) and an engineering one (nothing to host, nothing to break at 3am).
 
@@ -204,15 +204,15 @@ fixtures:
 
 The scanner reads code that belongs to someone else. Its guarantees:
 
-1. **No network.** No `fetch`, no sockets, no DNS. Enforced by a test setup that makes any network call fail (`vitest.setup.ts`).
+1. **No network.** No `fetch`, no sockets, no DNS. Enforced by a test setup that makes any network call fail (`vitest.setup.ts`). One exception is approved (ADR-035): the Action's pull-request comment step (T-040b) calls the GitHub API with the job's own token. It lives only in the Action, and a guard test proves that the scanner, the CLI and core never call the network.
 2. **Read-only.** It writes only the output file the user names. It never runs the scanned project's code, scripts or package manager.
 3. **No absolute paths or secrets in output.** Paths are repo-relative. File contents are never copied into reports beyond the single line needed to locate a finding.
-4. **Minimal Action permissions.** `contents: read`; `security-events: write` only when the user enables SARIF upload.
+4. **Minimal Action permissions.** `contents: read`; `security-events: write` only when the user enables SARIF upload, and `pull-requests: write` only when the user enables the pull-request comment (ADR-035).
 5. **Supply chain.** Few dependencies, pinned Actions, npm provenance, a lockfile committed, Renovate/Dependabot on our own repo.
 6. **Trust boundary.** Catalog files are trusted package content. Every file in a scanned repository is hostile. Readers of scanned files get the full defenses (T-005: one file handle per read, a size cap, regular files only, no-follow or realpath containment). The catalog loader keeps only cheap guards (safe YAML, a size cap, no symlinks); races that need write access to the package folder are out of scope, because that access already allows editing the entries (ADR-014).
-7. **One child process, for parsing (T-021b, ADR-028).** The parser is native code that hostile input can crash or exhaust, so source files are parsed in a child the scanner can kill. The scanner starts `process.execPath`, never a name looked up on `PATH`, with only this package's own files (`source-child.js`, `source-watchdog.js`): no shell, the child's own folder as its working folder (not the scanned repository), the files' contents on stdin and stderr dropped. It never runs the scanned project's code, and only checked diagnostics come back (a known level, a short plain-ASCII message; the file's name is put in by the parent): no source text. The network block in item 1 does not cover the child: it has no network code, which is known by reading it, not by a test.
 
    **Known limit, accepted for v0.1.0 (ADR-030).** A file read checks the path twice (`statSync`, then `realpathSync`), and Node has no `openat`, so a parent folder swapped between the two lookups can let an outside file's content through. Exploiting it needs write access to the repository during the scan. The folder-listing race can put an outside file's name into a diagnostic, never its content.
+7. **One child process, for parsing (T-021b, ADR-028).** The parser is native code that hostile input can crash or exhaust, so source files are parsed in a child the scanner can kill. The scanner starts `process.execPath`, never a name looked up on `PATH`, with only this package's own files (`source-child.js`, `source-watchdog.js`): no shell, the child's own folder as its working folder (not the scanned repository), the files' contents on stdin and stderr dropped. It never runs the scanned project's code, and only checked diagnostics come back (a known level, a short plain-ASCII message; the file's name is put in by the parent): no source text. The network block in item 1 does not cover the child: it has no network code, which is known by reading it, not by a test.
 
 ## 8. Quality gate (every change, no exceptions)
 
