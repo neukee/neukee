@@ -295,7 +295,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-021b · Parse source files in a killable process
 
-- Status: in review (session 2, PR #45, head `ff4b0d7`; ADR-028). Opus: `PASS (reviewed ff4b0d7)`. Sreeram approved merging on a PASS, accepting the size and the security-model change (2026-12-08, ADR-033).
+- Status: done (PR #45, `9d34572`, 2026-12-17; ADR-028). Opus: `PASS (reviewed ff4b0d7)` and `PASS (reviewed 8a56187)`; Sonnet on the merges from main and the comment-only head.
 - Depends on: T-021
 - Notes: the design points from T-021's build are in ADR-027; the crash payloads to test against are in `fixtures/repos/parser-crash/` (PR #35, merged). The PR provides a toggle for parsing source files in `scan()`. It stays as a safety switch, on; there is no flip for v0.1.0 (Sreeram, 2026-12-11, ADR-034, which supersedes the ADR-026 fallback). Its ADR is ADR-028; its size waiver (about 337 lines for the isolation code) was pre-approved, and the PR now exceeds it (about 426 changed source lines: 418 added, 8 deleted, 388 of them under `packages/scanner/src`; session 2 recomputes it at the final head), so Sreeram confirms it at the current figure.
 - Human review: no
@@ -334,7 +334,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-032 · JSON and SARIF
 
-- Status: in progress (session 2, branch `t-032-json-sarif`; no PR yet)
+- Status: in review (session 2, PR #50, head `97ba3a4`): Sonnet `PASS (reviewed 97ba3a4)`, CI green; Sreeram approved the merge (after #45, #48 and #47).
 - Depends on: T-030, T-033 (adds `--format json` and `--format sarif` to the CLI)
 - Human review: no
 - Note: findings may have no `locations` (repo-wide). Check whether GitHub code scanning needs a location on every SARIF result; if it does, use a documented fallback (for example the manifest that declared the version). Set `run.columnKind: "utf16CodeUnits"` explicitly, to match the report's columns (ADR-011).
