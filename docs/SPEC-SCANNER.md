@@ -1,6 +1,6 @@
 # Scanner (v0a) specification
 
-**Launch target:** Tuesday, December 15, 2026 (ADR-013, moved by ADR-024). **Status:** see `docs/PROGRESS.md`.
+**Launch:** when the launch gate is met, with no date (ADR-034, ADR-035). **Status:** see `docs/PROGRESS.md`.
 
 The scanner answers one question for a repository: _what stands between this code and the target versions, and how do I fix it?_ It is free and open source. It is also the engine of the paid upgrade audits and the lead generator for the company, so its findings must be accurate first and complete second.
 
@@ -60,7 +60,7 @@ Every place that pins the Node.js version the app runs on, plus `engines.node`, 
 | Lockfile                  | Notes                                                                                 |
 | ------------------------- | ------------------------------------------------------------------------------------- |
 | `package-lock.json` v2/v3 | `packages` map; `hasInstallScript` marks packages with install scripts                |
-| `pnpm-lock.yaml` (v6–v9)  | Parse with `yaml`; package keys differ between lockfile versions                      |
+| `pnpm-lock.yaml` (v6, v9) | Read line by line, not as YAML (ADR-029); v6 flags `requiresBuild`, v9 flags nothing  |
 | `yarn.lock` v1            | Post-launch (T-017). At launch: a diagnostic, and versions from `package.json` ranges |
 | `yarn.lock` Berry (v2+)   | Post-launch (T-018). At launch: same diagnostic and fallback as v1                    |
 
@@ -105,9 +105,9 @@ A finding is produced only if the rule's `applies` range is crossed by the upgra
 - **json:** exactly `ScanReport` from `packages/core`; validated against the exported JSON Schema in tests.
 - **sarif:** SARIF 2.1.0; one rule per catalog entry, `helpUri` = `sourceUrl`; uploadable with `github/codeql-action/upload-sarif`.
 
-## 4. GitHub Action (T-040, post-launch)
+## 4. GitHub Action (T-040 and T-040b)
 
-**At launch (ADR-013)** the README ships a copy-paste workflow instead: it installs and runs the CLI, writes SARIF, and uploads it to GitHub code scanning with the official upload action. The packaged Action below follows in the first two weeks after launch.
+**The packaged Action ships at launch (ADR-035,** which replaces ADR-013's copy-paste workflow). The tasks give the inputs, the pull-request comment and the permissions.
 
 ```yaml
 - uses: <org>/neukee@v0
@@ -117,7 +117,7 @@ A finding is produced only if the rule's `applies` range is crossed by the upgra
     sarif: true # optional: upload to code scanning
 ```
 
-Bundled with esbuild into one file; runs the same scan as the CLI; writes a job summary (markdown format); never needs network access or tokens beyond the defaults; documented permissions: `contents: read` (+ `security-events: write` only when `sarif: true`).
+Bundled with esbuild into one file; runs the same scan as the CLI; writes a job summary (markdown format); the scan needs no network access and no tokens beyond the defaults; the only network call is the opt-in pull-request comment step (T-040b, ADR-035), which uses the job's own token. Documented permissions: `contents: read`, `security-events: write` only when `sarif: true`, and `pull-requests: write` only when `comment: true`.
 
 ## 5. Launch targets (measured, not guessed)
 
