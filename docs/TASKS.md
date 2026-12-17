@@ -469,7 +469,7 @@ Guardrails (Sreeram, 2026-11-23):
 ### T-055 · Launch
 
 - Status: todo
-- Depends on: every launch task above it and in Phase 5 (T-005e, T-035, T-036): the launch gate of ADR-034 and ADR-035. By number: T-011, T-012, T-020, T-021c, T-022, T-023, T-032, T-040, T-040b, T-050, T-051, T-052, T-053, T-054, T-061 to T-069
+- Depends on: every launch task above it and in Phase 5 (T-005e, T-035, T-036): the launch gate of ADR-034 and ADR-035. By number: T-011, T-012, T-019, T-020, T-021c, T-022, T-023, T-032, T-040, T-040b, T-050, T-051, T-052, T-053, T-054, T-061 to T-069 (T-064 and T-066 included)
 - Human review: yes (you press publish)
 - Build: trusted publishing can't do a package's first publish. Sreeram publishes v0.1.0 of each package once from his laptop with 2FA, then sets each package's trusted publisher (repo `neukee/neukee`, the release workflow) on npmjs.com and turns on "require 2FA and disallow tokens". Every later release goes through GitHub Actions.
 - Done when: the launch gate of ADR-034 and ADR-035 is met and its status table in `docs/PROGRESS.md` shows it; v0.1.0 on npm with provenance, trusted publishing configured for every package, README live with the Action workflow, launch post drafted (Show HN, LinkedIn, blog).

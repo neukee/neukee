@@ -30,6 +30,7 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
   - Anything waiting on Sreeram over 12 hours goes at the top of a message under "BLOCKED ON YOU".
   - Requested pastes go in the final message of the turn, verbatim.
   - Claude in the chat works in parallel (Sreeram, 2026-11-27): T-050 prep and research. It doesn't touch `packages/` or open code PRs. **Check it before use.**
+  - Files session 2 avoids: `packages/cli`, `catalog/`, `CLAUDE.md`, `.claude/`, `.github/`, and the root `package.json` and `pnpm-lock.yaml`, unless Sreeram approves it for a task (T-032 touched `packages/cli` and added `ajv`, ADR-036).
   - **Two Claude Code sessions (Sreeram, 2026-11-27).** Session 1 is the only one that edits `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/REVIEW-QUEUE.md` and `docs/DECISIONS.md`, and the only one that merges. Session 2 puts decisions, questions and follow-ups in its PR description under "For Sreeram"; session 1 records them. (ADR-036: the `skipped` follow-up PR also updates ADR-015's wording.)
 - **Blocked / waiting on Sreeram** (anything over 12 hours goes at the top of the message as "BLOCKED ON YOU"):
   1. Confirm ADR-037's wording (CodeRabbit gates no merge), and approve the matching `CLAUDE.md` text (REVIEW-QUEUE, 2026-12-17), including the clause that lets T-040b make its one network call.
@@ -60,7 +61,7 @@ From `docs/BRIEF.md` §7. `/checkpoint` updates the status column.
 
 ## Launch gate (ADR-034)
 
-Status on 2026-12-11. The gate is met when every row is met.
+Status on 2026-12-11, with row 3 updated on 2026-12-17. The gate is met when every row is met.
 
 | #   | Gate item                                                             | Status                                                                                                                                                                                                                                        | What closes it                                                                |
 | --- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -123,7 +124,7 @@ Sreeram's notes and each session's summary. Newest first.
 
 - **Decision (Sreeram):** CodeRabbit no longer gates a merge (ADR-037); the MVP is checked on real repositories first.
 - **#45** (T-021b): Opus `PASS (reviewed 8a56187)` after a CHANGES REQUIRED on `87fa5bd` (a memory-test limit that would miss a lax check, a redundant guard, an untested boundary), then Sonnet `PASS (reviewed d180085)` on the comment-only head. CodeRabbit's three Minor findings are fixed. CI: the Windows race of T-005e failed once on the head and passed on rerun; it has now failed on three PRs.
-- **First real run** (integration build of #45, #50 and T-020 part 1; six answer-key repositories at their pre-upgrade commits; 0.2 to 0.3 s each, no crash, no hang): the answer key's `muxinc/guestbook` source disagreement (`.nvmrc` 24 against `engines.node` 22.x) is found; `sluginashell/CloudPaw`'s `better-sqlite3` install script is found; `Rockhopper-Co/mcp-server`'s Node 20 pin is reported below target and past end of life; three real syntax errors in `which-glp` are reported as diagnostics (a `*/2` inside a doc comment). Not found, because the rules aren't built yet: the Next.js 16 changes (`middleware.ts` to `proxy.ts`, `next lint`) in `komma-systems/website`; and `which-glp`'s `engines.node >=22` against a `.nvmrc` of 24 is allowed by ADR-020 (24 satisfies it). Noise: `esbuild` and `fsevents` are flagged in four of six repositories; pnpm 9 lockfiles give only a warning until T-020 part 2.
+- **First real run** (integration build of #45, #50 and T-020 part 1; six answer-key repositories at their pre-upgrade commits, then all 17 as JSON: 55 findings (48 `native/install-script`, 5 `below-target`, 1 `sources-disagree`, 1 `end-of-life`), 0.2 to 0.3 s each, no crash, no hang, all 17 reports valid JSON). On the first six: the answer key's `muxinc/guestbook` source disagreement (`.nvmrc` 24 against `engines.node` 22.x) is found; `sluginashell/CloudPaw`'s `better-sqlite3` install script is found; `Rockhopper-Co/mcp-server`'s Node 20 pin is reported below target and past end of life; three real syntax errors in `which-glp` are reported as diagnostics (a `*/2` inside a doc comment). Not found, because the rules aren't built yet: the Next.js 16 changes (`middleware.ts` to `proxy.ts`, `next lint`) in `komma-systems/website`; and `which-glp`'s `engines.node >=22` against a `.nvmrc` of 24 is allowed by ADR-020 (24 satisfies it). Noise: `esbuild` and `fsevents` are flagged in four of six repositories; pnpm 9 lockfiles give only a warning until T-020 part 2.
 
 ### 2026-12-12 · #37 passes Opus; #45 merged with main; T-020 and T-032 approved
 
