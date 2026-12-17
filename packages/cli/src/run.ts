@@ -7,7 +7,7 @@ export type { RunOptions, RunResult };
 const HELP = `neukee — find what blocks your Node.js and Next.js upgrades
 
 Usage:
-  neukee scan [path] [--target tool@version]... [--format terminal|markdown]
+  neukee scan [path] [--target tool@version]... [--format terminal|markdown|json|sarif]
               [--output <file>] [--fail-on action-required|warning|never]
   neukee --version
   neukee --help
@@ -16,7 +16,8 @@ Options:
   --target     What to check against, repeatable, one per tool. Supported:
                node@24, node@26, next@15, next@16.
                Default: node@26, unless you name a Node.js target.
-  --format     terminal (default) or markdown. json and sarif come later.
+  --format     terminal (default), markdown, json (the report) or sarif (for GitHub code
+               scanning).
   --output     Write the report to a file instead of printing it.
   --fail-on    Exit with code 1 when a finding is at or above this severity:
                action-required (default), warning or never.
