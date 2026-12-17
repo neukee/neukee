@@ -1,6 +1,10 @@
 import { statSync } from "node:fs";
-import type { CatalogEntry, Diagnostic, ReportTarget, ScanReport } from "@neukee/core";
+import type { CatalogEntry, Diagnostic, Finding, ReportTarget, ScanReport } from "@neukee/core";
 import { discoverFiles } from "./discover.js";
+import type { LockfileRead } from "./lockfile.js";
+import { readNpmLockfile } from "./lockfile-npm.js";
+import { readPnpmLockfile } from "./lockfile-pnpm.js";
+import { MAX_NATIVE_FINDINGS, nativeFindings } from "./native-findings.js";
 import { sortAndDedupe, sortDiagnostics } from "./report.js";
 import { declaredValue, runtimeFindings } from "./runtime-findings.js";
 import { type NodeVersionDeclaration, readRuntimeSources } from "./runtime-sources.js";
@@ -42,6 +46,7 @@ export function scan(
   const diagnostics: Diagnostic[] = [];
   const declarations: NodeVersionDeclaration[] = [];
   const packageDirs: string[] = [];
+  const nativeResults: Finding[] = [];
   // Source files are hostile input to native code, so they are only ever parsed in a child process.
   const sources = sourceChecker();
   let filesScanned = 0;
@@ -55,6 +60,20 @@ export function scan(
         diagnostics.push(...read.diagnostics);
         const dir = packageDirOf(event.file.path);
         if (dir !== undefined) packageDirs.push(dir);
+        // Each lockfile read can be large, so only its findings are kept.
+        const lockfile = readLockfile(event.file);
+        if (lockfile !== undefined) {
+          diagnostics.push(...lockfile.diagnostics);
+          const native = nativeFindings({
+            path: event.file.path,
+            read: lockfile,
+            budget: MAX_NATIVE_FINDINGS - nativeResults.length,
+            targets,
+            entries: options.entries,
+          });
+          nativeResults.push(...native.findings);
+          diagnostics.push(...native.diagnostics);
+        }
         if (CHECK_SOURCE_FILES) sources.add(event.file);
         break;
       }
@@ -77,15 +96,16 @@ export function scan(
     root: ".",
     targets,
     detected: { node: detectedNode(declarations), frameworks: {} },
-    findings: sortAndDedupe(
-      runtimeFindings({
+    findings: sortAndDedupe([
+      ...runtimeFindings({
         declarations,
         packageDirs,
         targets,
         entries: options.entries,
         scannedAt,
       }),
-    ),
+      ...nativeResults,
+    ]),
     diagnostics: sortDiagnostics(diagnostics),
     stats: { filesScanned, filesSkipped },
   };
@@ -105,6 +125,19 @@ function detectedNode(declarations: readonly NodeVersionDeclaration[]): string[]
 function packageDirOf(path: string): string | undefined {
   if (path === "package.json") return "";
   return path.endsWith("/package.json") ? path.slice(0, -"/package.json".length) : undefined;
+}
+
+/** The lockfile readers, picked by the file's own name. Two folders can each have a lockfile. */
+function readLockfile(file: { path: string; content: string }): LockfileRead | undefined {
+  switch (file.path.split("/").at(-1)) {
+    case "package-lock.json":
+    case "npm-shrinkwrap.json":
+      return readNpmLockfile(file);
+    case "pnpm-lock.yaml":
+      return readPnpmLockfile(file);
+    default:
+      return undefined;
+  }
 }
 
 function assertNever(event: never): never {
