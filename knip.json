@@ -8,6 +8,9 @@
     "packages/cli": {
       "entry": ["src/index.ts", "src/**/*.test.ts"]
     },
+    "packages/scanner": {
+      "entry": ["src/source-child.ts", "src/source-watchdog.ts", "src/**/*.test.ts"]
+    },
     "packages/*": {
       "entry": ["src/**/*.test.ts"]
     }
