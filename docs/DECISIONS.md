@@ -4,6 +4,17 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ---
 
+## ADR-032 · Native addons, part 1: the lockfile's install-script flag (T-020, 2026-12-17)
+
+- **Context:** T-020's first signal is the install-script flag a lockfile records for a dependency (npm `hasInstallScript`; pnpm `requiresBuild`, which a version 6 file always records and a version 9 file only happens to, ADR-029). A dependency that runs an install script is often a native addon that has to be rebuilt, and sometimes updated, for a new Node.js major. There is no version table and there are no network lookups (ADR-013). This is also the first time `scan()` reads lockfiles: it picks the reader by file name (`package-lock.json` and `npm-shrinkwrap.json`: npm; `pnpm-lock.yaml`: pnpm) and keeps only each lockfile's findings, since a read can be large.
+- **Decisions beyond the spec:**
+  - **"May be", not "usually".** The catalog entry (`native/install-script`) says the install script may be a native addon build. Its official source, nodejs.org's "C++ addons" page, says addons may need recompiling for each major and that npm builds them at install, but not how often an install script is an addon build (the first review, 2026-12-07). Real repositories show why: of six scanned on 2026-12-17, four had `esbuild` or `fsevents` flagged, and a flag shows an install script, not what it does.
+  - **At most 500 native findings in one scan.** A hostile lockfile can flag hundreds of thousands of packages, and a hostile repository can spread them over thousands of small lockfiles. One budget covers every lockfile; each lockfile that couldn't list all of its flagged packages says how many it left out, in one warning.
+  - **The npm reader refuses JSON nested over 100 levels** before it calls `JSON.parse`, with a diagnostic. A real lockfile is a few levels deep, while 16 MiB of `[` makes `JSON.parse` peak near 1.3 GB (T-015b's measurement, confirmed by its Opus review) and running out of heap kills the process instead of giving a diagnostic. The check is one linear pass that ignores brackets inside strings.
+  - **A lockfile whose format records no flag gets a warning, not a guess** (`LockfileRead.noInstallScriptFlag`: every pnpm 9 and 10 lockfile). Any package that happens to be flagged is still reported.
+  - A catalog without `native/install-script` fails the CLI's catalog check like a catalog without the runtime rules, so a missing rule can't look like a clean repository.
+- **Consequences:** part 2 adds pnpm's `allowBuilds` as a second signal for version 9 lockfiles, with its own wording because the setting says a package is allowed to run build scripts, not that it has one. Noise from `esbuild` and `fsevents` is a precision question for T-050, and a baseline (T-065) lets a team accept them.
+
 ## ADR-030 · Decisions of 2026-12-06: accepted limits, CI timeouts, the audit rule, merging while CodeRabbit is rate-limited, pnpm signals (Sreeram)
 
 - **Context:** answers to the REVIEW-QUEUE items that waited on Sreeram, and two instructions given while the free CodeRabbit allowance was used up.
