@@ -139,17 +139,19 @@ describe("sourceChecker, with the real child", { timeout: 60_000 }, () => {
     expect(diagnostics[2]).toEqual(syntaxError("c.ts"));
   });
 
-  // The memory limit without the clock: the child is already over 1 MB when parsing starts, so
-  // how fast memory grows can't matter, and the time limit is out of reach.
+  // The memory limit without the clock: the time limit is out of reach (60 s), and the bomb grows
+  // about 60 MB every 20 ms, so a 64 MB limit stops it at once on any machine. The limit is low
+  // enough to catch a check that is far too lax, and high enough that the child's own size is
+  // under it before the file starts.
   it("stops a file at the memory limit", () => {
     const diagnostics = check([{ path: "bomb.js", content: OUT_OF_MEMORY }], {
-      limits: { fileMs: 60_000, memoryMb: 1 },
+      limits: { fileMs: 60_000, memoryMb: 64 },
     });
     expect(diagnostics).toEqual([
       {
         level: "error",
         message:
-          "Checking this file made the parser use more than 1 MB of memory, so it was stopped and findings in it are missing.",
+          "Checking this file made the parser use more than 64 MB of memory, so it was stopped and findings in it are missing.",
         file: "bomb.js",
       },
     ]);
@@ -389,6 +391,16 @@ describe("sourceChecker, with a child that misbehaves", { timeout: 60_000 }, () 
     const huge = { path: "src/huge.ts", content: `/*${"x".repeat(20 * 1024 * 1024)}*/` };
     const alone = check([huge], { entry: stub("batch-size.mjs"), limits });
     expect(alone.map((d) => d.message)).toEqual(["batch of 1"]);
+  });
+
+  it("allows exactly 16 MiB in a batch, and no more", () => {
+    // 1,048,576 bytes a file: 16 of them are exactly 16 MiB.
+    const file = (i: number) => ({ path: `src/${i}.ts`, content: `/*${"x".repeat(1_048_572)}*/` });
+    const sixteen = Array.from({ length: 16 }, (_, i) => file(i));
+    const sizes = (files: { path: string; content: string }[]) =>
+      check(files, { entry: stub("batch-size.mjs"), limits }).map((d) => d.message);
+    expect(sizes(sixteen)).toEqual(["batch of 16"]);
+    expect(sizes([...sixteen, file(16)])).toEqual(["batch of 16", "batch of 1"]);
   });
 
   it("counts the 16 MiB in bytes, not in characters", () => {

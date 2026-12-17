@@ -104,7 +104,7 @@ export function sourceChecker(options: { limits?: Limits; entry?: string } = {})
       if (stopped || !isSourceFile(file.path)) return;
       const size = Buffer.byteLength(file.content, "utf8");
       // Checked before the file joins, so only a file bigger than the limit goes over it, alone.
-      if (batch.length > 0 && bytes + size > MAX_BATCH_BYTES) flush();
+      if (bytes + size > MAX_BATCH_BYTES) flush();
       batch.push(file);
       bytes += size;
       if (batch.length >= MAX_BATCH_FILES) flush();
