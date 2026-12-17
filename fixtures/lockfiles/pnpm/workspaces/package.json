@@ -1,0 +1,8 @@
+{
+  "name": "pnpm-workspaces",
+  "version": "1.0.0",
+  "private": true,
+  "devDependencies": {
+    "semver": "7.6.0"
+  }
+}

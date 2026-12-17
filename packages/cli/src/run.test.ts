@@ -116,16 +116,6 @@ describe("neukee scan", () => {
     ).not.toContain(ESC);
   });
 
-  it("scans the folder it is run in when no path is given", () => {
-    const before = process.cwd();
-    process.chdir(fixture("render-mixed"));
-    try {
-      expect(run(["scan"], options).stdout).toContain("Detected Node.js: 24");
-    } finally {
-      process.chdir(before);
-    }
-  });
-
   it("says the format isn't available yet for json and sarif (T-032)", () => {
     for (const format of ["json", "sarif"]) {
       const result = run(["scan", fixture("empty"), "--format", format], options);

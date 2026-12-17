@@ -1,6 +1,6 @@
 import { type Diagnostic, isRepoPath } from "@neukee/core";
 import { valid } from "semver";
-import type { LockedPackage, LockfileRead } from "./lockfile.js";
+import { compare, isPackageName, type LockedPackage, type LockfileRead } from "./lockfile.js";
 import { objectMembers, skipSpace } from "./runtime-sources.js";
 
 /**
@@ -29,9 +29,6 @@ const DECLARATIONS = [
   "optionalDependencies",
   "peerDependencies",
 ] as const;
-// npm's rules for names: at most 214 characters including the scope, URL-safe characters, and
-// no leading dot or underscore. Linear: each part is one class and one star between literals.
-const NAME = /^(?:@[A-Za-z0-9~-][A-Za-z0-9._~-]*\/)?[A-Za-z0-9~-][A-Za-z0-9._~-]*$/;
 
 /** Reads the packages a package-lock.json installs. */
 export function readNpmLockfile(file: { path: string; content: string }): LockfileRead {
@@ -137,10 +134,6 @@ function readInstall(
   return { name, version };
 }
 
-function isPackageName(value: unknown): value is string {
-  return typeof value === "string" && value.length <= 214 && NAME.test(value);
-}
-
 /**
  * The line of each key of the top-level `packages` object, found in the text itself. The last of
  * duplicate keys wins, as in JSON.parse. Lines count "\n" only, so CRLF files read the same.
@@ -218,8 +211,4 @@ function nearestInstall(entries: Map<string, Entry>, folder: string, name: strin
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function compare(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
 }

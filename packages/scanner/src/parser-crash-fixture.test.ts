@@ -16,7 +16,9 @@ const unit = (text: string, times: number, tail = "") => `${text.repeat(times)}$
  * it: SIGSEGV, or SIGABRT for the one that runs out of memory. The stack payloads repeat their unit
  * about twice as often as the depth that crashes (measured by bisection: `(`, `a?b:`, `a=>` and
  * the hidden-closer `(` at about 7,800; `` `${ `` at 3,900; `if(a)` 6,200; `<a>` 14,900; `!` 30,700). Other
- * platforms and stack sizes are not measured. T-021b's tests read these files.
+ * platforms and stack sizes were not measured. CI later showed that on Ubuntu (x64, Node 22 and 24)
+ * `stack-if.js` and `stack-unary.js` do not end the parser, so a stack payload is no guarantee of a
+ * crash off macOS. T-021b's tests read these files.
  */
 const PAYLOADS: Record<string, string> = {
   // The bracket guard (more than 500 unclosed `(`, `[` or `{`) catches these; they crash without it.
@@ -62,17 +64,33 @@ describe("the parser-crash fixture", () => {
     }
   });
 
-  // scan() doesn't parse source files until parsing runs in a killable child process (ADR-027).
-  // If it did, this test would end the test process. T-021b changes this test to expect one
-  // diagnostic per payload and the findings of the readable files.
-  it("is scanned today without parsing a source file", () => {
+  // scan() parses source files only in a child process that can be killed (ADR-028), so a payload
+  // that ends the parser gives one diagnostic and nothing else is lost. Without that, this test
+  // would end the test process.
+  it("is scanned with a diagnostic for each payload that ends the parser, and the rest of the repository", {
+    timeout: 60_000,
+  }, () => {
     const { entries } = loadCatalog(`${repoRoot}catalog`);
     const target: ReportTarget = { tool: "node", version: "26", source: "flag" };
     const report = scan(fixture, [target], { name: "neukee", version: "0.0.0" }, { entries });
     expect(validateReport(report).valid).toBe(true);
-    expect(report.diagnostics).toEqual([]);
+    const named = report.diagnostics.map((diagnostic) => diagnostic.file);
+    const payloads = Object.keys(PAYLOADS).map((name) => `src/${name}`);
+    // Whether a stack payload ends the parser depends on the platform's stack, and which guard or
+    // limit stops a payload on how fast the machine is. So this doesn't ask for all ten. It asks
+    // that nothing but a payload is named (good.ts is not), that none is named twice, and that the
+    // three that don't depend on the platform are: the two the bracket guard stops, and the one
+    // that runs out of memory.
+    expect(payloads).toEqual(expect.arrayContaining(named));
+    expect(new Set(named).size).toBe(named.length);
+    expect(named).toEqual(
+      expect.arrayContaining([
+        "src/memory-error-flood.js",
+        "src/stack-parens.js",
+        "src/stack-template.js",
+      ]),
+    );
     expect(report.detected.node).toEqual([">=18"]);
-    // package.json, good.ts and every payload were read, and none was parsed.
-    expect(report.stats.filesScanned).toBe(2 + Object.keys(PAYLOADS).length);
+    expect(report.stats.filesScanned).toBe(2 + payloads.length);
   });
 });
