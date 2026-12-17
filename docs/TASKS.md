@@ -167,7 +167,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-033c · Catalog wording: `engines.node` selects the runtime on deployment platforms
 
-- Status: done (PR #25, `fe5894e`). Two catalog-text follow-ups from CodeRabbit are in REVIEW-QUEUE (name the `heroku/nodejs` buildpack; a range above the target keeps no old runtime), to land before Dec 15.
+- Status: done (PR #25, `fe5894e`). Two catalog-text follow-ups from CodeRabbit are in REVIEW-QUEUE (name the `heroku/nodejs` buildpack; a range above the target keeps no old runtime), to land before v0.1.0 launches.
 - Depends on: T-033b
 - Human review: no
 - Why (Sreeram, 2026-11-27): the 2026-11-26 wording rule ("`engines.node` may only be described as allowing or excluding versions", `catalog/README.md`) followed npm's docs, which are right about npm but incomplete. Hosting platforms read `engines.node` to choose the runtime. Sources, fetched and read on 2026-11-27 (also in `docs/research/engines-node-selects-runtime.md` on the `research/answer-key` branch, written by Claude in the chat): Vercel, https://vercel.com/docs/functions/runtimes/node-js/node-js-versions ("You can define the major Node.js version in the `engines#node` section of the `package.json` to override the one you have selected in the Project Settings"; its table maps `>=22.0.0` to "latest 26.x version"); Heroku, https://devcenter.heroku.com/articles/nodejs-support ("To specify the version of Node.js to use on Heroku, use the `engines` section of `package.json`"; without it "Node.js 26.x is used automatically"); DigitalOcean App Platform, https://docs.digitalocean.com/products/app-platform/languages-frameworks/nodejs/ ("App Platform uses Node.js 22.x by default if you do not specify a Node.js version in the `engines` section").
@@ -340,12 +340,12 @@ Guardrails (Sreeram, 2026-11-23):
 - Note: findings may have no `locations` (repo-wide). Check whether GitHub code scanning needs a location on every SARIF result; if it does, use a documented fallback (for example the manifest that declared the version). Set `run.columnKind: "utf16CodeUnits"` explicitly, to match the report's columns (ADR-011).
 - Follow-up PR after #50 (session 2, ADR-036): required `skipped` field on `Diagnostic` and in the report schema; `executionSuccessful` is `false` whenever any file or check was skipped or not completed, whatever the level, and on any error-level diagnostic; warnings that skip nothing don't affect it; tests for both. A file a rule would read that is skipped without a diagnostic today (an oversized source file) gets one; unread files such as images stay counted only. Symbolic links leave `stats.filesSkipped` and get `skipped: false`, and the PR updates ADR-015's wording.
 - Later, additive (ADR-035): SARIF `partialFingerprints` from T-065's fingerprint.
-- Done when: JSON output validates against the schema; SARIF validates against the SARIF 2.1.0 schema (vendored copy) and uploads cleanly in a test repo (manual check, note it in PROGRESS).
+- Done when (T-032 is done only when both PRs have merged: #50 and the `skipped` follow-up, ADR-036): JSON output validates against the schema; SARIF validates against the SARIF 2.1.0 schema (vendored copy) and uploads cleanly in a test repo (manual check, note it in PROGRESS).
 
 ### T-067 · Exit codes and `--fail-on`, complete and pinned
 
 - Status: todo (launch gate item 7; ADR-035)
-- Depends on: T-032 and its `skipped` follow-up
+- Depends on: T-032 (which includes the `skipped` follow-up)
 - Human review: no
 - Build: routine (Sonnet). Add `--fail-on info`, and `--strict`, which exits 1 when the scan was incomplete. Without `--strict` the summary says "Scan incomplete: N problems may hide findings". Exit codes are listed in `--help` and the README.
 - "Incomplete" means a diagnostic with `skipped` set, whatever its level, or an error-level diagnostic (ADR-036, the T-032 follow-up).
@@ -404,7 +404,7 @@ Guardrails (Sreeram, 2026-11-23):
 ### T-050 · Validation on 10 public repos
 
 - Status: todo
-- Depends on: T-033
+- Depends on: T-033, T-020, T-022, T-023 (it measures recall against the rules they build)
 - Human review: yes (every finding is checked by hand)
 - Build: choose 10 public Next.js/Node repos of different sizes and package managers (criteria and list in `docs/VALIDATION.md`); run `/validate-repo` on each; mark every finding `confirmed`, `false-positive` or `unsure`.
 - Done when: precision and recall are computed against the verified answer key (`docs/validation/answer-key.md`; recall is the share of the key's breaking changes the scanner reports) and recorded against target 1. The result is published in `docs/validation/` with every false positive and every miss listed. Every report from the run is checked for absolute paths, the home directory and file contents (launch gate item 5), and no run crashes or hangs (gate item 3). The set holds at least two monorepos, and every output format (terminal, markdown, JSON, SARIF) is checked for absolute paths and file contents (ADR-035). The recall threshold is proposed from this data and decided by Sreeram in an ADR (ADR-034); none is set before.
@@ -469,14 +469,14 @@ Guardrails (Sreeram, 2026-11-23):
 ### T-055 · Launch
 
 - Status: todo
-- Depends on: T-050, T-051, T-053, T-054, T-035, T-036, T-005e, T-061, T-062, T-063, T-064, T-065, T-066, T-067, T-068, T-069, T-040, T-040b, T-052 (every item of the launch gate, ADR-034 and ADR-035)
+- Depends on: every launch task above it and in Phase 5 (T-005e, T-035, T-036): the launch gate of ADR-034 and ADR-035. By number: T-011, T-012, T-020, T-021c, T-022, T-023, T-032, T-040, T-040b, T-050, T-051, T-052, T-053, T-054, T-061 to T-069
 - Human review: yes (you press publish)
 - Build: trusted publishing can't do a package's first publish. Sreeram publishes v0.1.0 of each package once from his laptop with 2FA, then sets each package's trusted publisher (repo `neukee/neukee`, the release workflow) on npmjs.com and turns on "require 2FA and disallow tokens". Every later release goes through GitHub Actions.
 - Done when: the launch gate of ADR-034 and ADR-035 is met and its status table in `docs/PROGRESS.md` shows it; v0.1.0 on npm with provenance, trusted publishing configured for every package, README live with the Action workflow, launch post drafted (Show HN, LinkedIn, blog).
 
 ## Phase 5 — Post-launch (first 2 weeks)
 
-Deferred from launch by ADR-013 (Option A, 2026-11-22; ADR-035 moved T-040 back into launch scope). The order is Sreeram's. T-013, T-035 and T-036 moved here on 2026-11-23 (ADR-017). T-026 and T-038 were deferred too and come last. Nothing here blocks T-055 except T-035 and T-036, which the launch gate needs (ADR-034).
+Deferred from launch by ADR-013 (Option A, 2026-11-22; ADR-035 moved T-040 back into launch scope). The order is Sreeram's. T-013, T-035 and T-036 moved here on 2026-11-23 (ADR-017). T-026 and T-038 were deferred too and come last. Nothing here blocks T-055 except T-005e, T-035 and T-036, which the launch gate needs (ADR-034).
 
 ### T-005e · Windows: the opened-file check can return a file outside the root
 

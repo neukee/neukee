@@ -28,7 +28,7 @@ Claude works on two surfaces, and the repository is the shared memory between th
 
 Neukee is local-first verification for Node.js and Next.js upgrades. It ships as four products:
 
-1. **Free open-source scanner** (launches when the gate in §7 is met; no date, ADR-034). Static analysis of lockfiles, runtime config and code against a sourced catalog of breaking changes. Delivered as a CLI, with a copy-paste GitHub workflow that uploads SARIF to code scanning. A packaged GitHub Action follows in the first two weeks after launch (ADR-013).
+1. **Free open-source scanner** (launches when the gate in §7 is met; no date, ADR-034). Static analysis of lockfiles, runtime config and code against a sourced catalog of breaking changes. Delivered as a CLI and a packaged GitHub Action that writes a job summary, comments on pull requests and uploads SARIF to code scanning (ADR-035, which moved the Action from after launch to launch).
 2. **Paid upgrade audits** (from January).
 3. **Readiness subscription.** Re-scan on every new release, with a fleet report.
 4. **Behavioral engine** (paid pilots February–April). It runs the old and new dependency versions on the customer's own tests, inside their CI. Every observed difference is labeled _expected_, _action required_ or _unexpected_ against the catalog, and each upgrade gets signed evidence for audits.

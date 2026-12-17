@@ -44,7 +44,7 @@ Planned command (from the CLI's current help text):
 neukee scan [path] [--target tool@version]... [--format terminal|markdown|json|sarif]
 ```
 
-Output formats: terminal, Markdown for pull request comments, JSON validated against a versioned schema, and SARIF for GitHub code scanning. At launch, the docs include a copy-paste GitHub Actions workflow that runs the CLI and uploads SARIF.
+Output formats: terminal, Markdown for pull request comments, JSON validated against a versioned schema, and SARIF for GitHub code scanning. At launch there is a packaged GitHub Action that writes a job summary, comments on pull requests and uploads SARIF (ADR-035).
 
 ## Guarantees
 
@@ -96,11 +96,11 @@ Dependencies flow one way: cli → scanner → core.
 
 ## Roadmap
 
-| When                                | What                                                                                                                                                                                |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| v0.1.0, when the launch gate is met | CLI scanner: runtime drift, native addons, Next.js 16 rules, npm and pnpm lockfiles, all four output formats                                                                        |
-| Two weeks after launch              | Yarn lockfiles (v1, then Berry), Node.js 24 and 26 code rules, deployment config (Vercel, Netlify, Serverless, AWS SAM), a packaged GitHub Action, fleet mode for many repositories |
-| Later                               | A behavioral verification engine, shipped as a separate package under its own license ([ADR-005](docs/DECISIONS.md))                                                                |
+| When                                | What                                                                                                                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| v0.1.0, when the launch gate is met | CLI scanner: runtime drift, native addons, Next.js 16 rules, npm and pnpm lockfiles, all four output formats, a baseline for known findings, and the packaged GitHub Action |
+| Two weeks after launch              | Yarn lockfiles (v1, then Berry), Node.js 24 and 26 code rules, deployment config (Vercel, Netlify, Serverless, AWS SAM), fleet mode for many repositories                   |
+| Later                               | A behavioral verification engine, shipped as a separate package under its own license ([ADR-005](docs/DECISIONS.md))                                                        |
 
 ## Development
 

@@ -1,6 +1,6 @@
 # Scanner (v0a) specification
 
-**Launch target:** Tuesday, December 15, 2026 (ADR-013, moved by ADR-024). **Status:** see `docs/PROGRESS.md`.
+**Launch:** when the launch gate is met, with no date (ADR-034, ADR-035). **Status:** see `docs/PROGRESS.md`.
 
 The scanner answers one question for a repository: _what stands between this code and the target versions, and how do I fix it?_ It is free and open source. It is also the engine of the paid upgrade audits and the lead generator for the company, so its findings must be accurate first and complete second.
 
@@ -117,7 +117,7 @@ A finding is produced only if the rule's `applies` range is crossed by the upgra
     sarif: true # optional: upload to code scanning
 ```
 
-Bundled with esbuild into one file; runs the same scan as the CLI; writes a job summary (markdown format); never needs network access or tokens beyond the defaults; documented permissions: `contents: read` (+ `security-events: write` only when `sarif: true`).
+Bundled with esbuild into one file; runs the same scan as the CLI; writes a job summary (markdown format); the scan needs no network access and no tokens beyond the defaults; the only network call is the opt-in pull-request comment step (T-040b, ADR-035), which uses the job's own token. Documented permissions: `contents: read`, `security-events: write` only when `sarif: true`, and `pull-requests: write` only when `comment: true`.
 
 ## 5. Launch targets (measured, not guessed)
 
