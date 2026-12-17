@@ -139,10 +139,10 @@ describe("sourceChecker, with the real child", { timeout: 60_000 }, () => {
     expect(diagnostics[2]).toEqual(syntaxError("c.ts"));
   });
 
-  // The memory limit without the clock: the time limit is out of reach (60 s), and the bomb grows
-  // about 60 MB every 20 ms, so a 64 MB limit stops it at once on any machine. The limit is low
-  // enough to catch a check that is far too lax, and high enough that the child's own size is
-  // under it before the file starts.
+  // The memory limit without the clock: the time limit is out of reach (60 s), so only memory can
+  // stop the file. The child may already be over 64 MB when the file starts (66 MB on one machine),
+  // and the bomb grows about 60 MB every 20 ms, so it is stopped at once either way. A check about
+  // 1,024 times too lax would let the bomb crash the child first, and this test would fail.
   it("stops a file at the memory limit", () => {
     const diagnostics = check([{ path: "bomb.js", content: OUT_OF_MEMORY }], {
       limits: { fileMs: 60_000, memoryMb: 64 },
