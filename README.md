@@ -92,7 +92,7 @@ Dependencies flow one way: cli → scanner → core.
 - Nightly mutation testing with Stryker.
 - All GitHub Actions are pinned to commit SHAs, tokens are least-privilege, and Dependabot proposes updates.
 - OpenSSF Scorecard, CodeQL and secret scanning with push protection run on the repository.
-- Neukee is built with AI assistance (Claude Code). Every pull request is reviewed by CodeRabbit and approved by the maintainer, and the same gates apply to every line.
+- Neukee is built with AI assistance (Claude Code). Every pull request is reviewed by an independent reviewer agent and by CodeRabbit (requested on each pull request), and has to pass CI, and the same gates apply to every line.
 
 ## Roadmap
 
