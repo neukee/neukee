@@ -252,12 +252,14 @@ describe("a scan that finds thousands of flagged packages", () => {
     ]);
   });
 
+  // Writing 1,000 files to disk took 2.6 s to 6.9 s on the Windows runners, past the 5 s default
+  // (CI, 2026-12-17). The work is the file system, not the scanner, so the test gets 60 s.
   it("stops at the cap across thousands of small lockfiles", () => {
     const files: Record<string, string> = {};
     for (let i = 0; i < 1000; i++) files[`apps/app-${i}/package-lock.json`] = flagged(5);
     const { native } = nativeFindings(repo(files));
     expect(native).toHaveLength(500);
-  });
+  }, 60_000);
 });
 
 describe("a lockfile nested far deeper than any real one", () => {
