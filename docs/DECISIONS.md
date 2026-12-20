@@ -10,6 +10,18 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 - **Decision (Claude's reading of the quote above, for Sreeram to confirm or correct):** no merge waits for CodeRabbit, parser PRs included. This replaces ADR-034's gate for parser PRs and makes ADR-030's exception moot. What gates a merge: green CI, the reviewer's PASS for the head (Opus for hostile-input code, Sonnet otherwise), the four-line check, and resolved review threads. CodeRabbit is requested when it is useful and its allowance is free; its findings are read and real ones are fixed, but its review is not waited for. The `CLAUDE.md` wording (#49) is pending his approval of the new text.
 - **First check:** an integration build (#45, #50 and T-020 part 1) was run on six, then all 17, repositories of the validation answer key at their pre-upgrade commits: no crash or hang, 55 findings. See PROGRESS, 2026-12-17.
 
+## ADR-040 · A total time budget for parsing source files (T-021c, 2026-12-20)
+
+- **Context:** ADR-028 limits each file (2 s) and each batch, and lists "No total time budget" as a residual: 1,000 files of 140,000 `<!--` lines (about 1.8 s each) would hold a scan for about 30 minutes.
+- **Decision (Claude, under the standing approvals of ADR-038; Sreeram confirms or corrects):** the parent keeps the total wall time its children have used. At 300,000 ms it kills the running child, parses no more files, and reports one `error` diagnostic with the number of source files not checked (no file name, no source text). The child has no clock to trust and is unchanged. The figure is a constant (`TOTAL_MS`), not an option.
+- **How the figure was measured:** ADR-028's corpus (9,305 files, 51.2 MB) took 5.2 s with batches of 1,000. This repository's own dependencies (`node_modules/.pnpm`, 9,305 source files, 49.1 MB) through `sourceChecker` took 8.48 s and 8.59 s (0.91 to 0.92 ms a file) on a busy machine (a mutation run was in progress, load about 6.8). At those rates 100,000 files, more source than almost any repository holds, take 56 to 91 s. Five minutes is more than three times the larger. A hostile file of `<!--` x 140,000 lines (700 KB) takes 1.9 s alone.
+- **Consequences:**
+  - ADR-028's residual "No total time budget" is closed.
+  - **The budget also replaces the batch backstop** (`2000 ms x files + 3000 ms`) for every batch of about 150 files or more, because 300 s is lower than the backstop from 149 files up. A child that hangs in a way its own watchdog misses used to be killed after the backstop (up to about 33 minutes for 1,000 files), the file after its last answer was blamed, and the scan went on. Now it is killed when the budget ends, no file is blamed, and the scan stops with "not checked: N". The wait is bounded and the report says what was not checked. Batches under about 150 files keep the old behaviour.
+  - The 300 s counts time spent in children only. Discovery, the detectors and the parent's work between batches are not counted.
+  - It is an `error`, so the exit code and SARIF's `executionSuccessful` treat the scan as incomplete; with the `skipped` flag of ADR-036 it is `skipped: true`.
+  - A scan that hits the budget is the product's answer for a pathological repository, not a failure of the tool; there is no flag to raise it in v0.1.0.
+
 ## ADR-036 · JSON and SARIF output (T-032), and a `skipped` flag on diagnostics (2026-12-12, Sreeram)
 
 - **Context:** T-032 (#50, session 2) adds `--format json` and `--format sarif`. Its done-when asks for SARIF that validates against the official schema. The decisions below are from the PR's "For Sreeram" section.
