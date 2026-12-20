@@ -21,7 +21,7 @@ This is different from a web app: there is no backend, database or hosting for t
 2. Type `/status` to see where things stand and what is next.
 3. Type `/next`. Claude picks the next task from `docs/TASKS.md`, restates what "done" means, writes the tests first, builds, runs `pnpm verify`, asks the reviewer subagent to check its work, fixes what the review finds, updates the docs and commits on a task branch.
 4. Claude then handles the GitHub side: it runs `pnpm check:all`, pushes the task branch, opens the pull request with `gh pr create --fill`, asks the reviewer agent to review the head, and asks CodeRabbit for a second review only where `CLAUDE.md` "Merging" says it is worth it (ADR-041). It watches the required checks with `gh pr checks --required --watch`.
-5. When the required checks are green and the reviewer's PASS for the head is quoted in the PR, Claude merges the PR and deletes its task branch under the standing approvals of ADR-038. It stops and asks you only for the five things listed in `docs/BRIEF.md` §8.
+5. When the required checks are green and the reviewer's PASS for the head is quoted in the PR, Claude merges the PR and deletes its task branch under the standing approvals of ADR-038. It stops and asks you only for the short list in `docs/BRIEF.md` §8.
 6. End the session with `/wrap`. Next time, `/status` picks up exactly there.
 
 **Claude cannot finish a turn with a failing gate:** a stop hook runs typecheck, lint and tests whenever files have changed, and sends failures back to Claude to fix.
