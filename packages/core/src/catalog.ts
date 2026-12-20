@@ -18,7 +18,8 @@ export interface CatalogEntry {
   /** Which code-level detector produces the facts, e.g. "ast/sync-request-api". */
   detector: string;
   message: string;
-  fix?: string;
+  /** What to do about it. Required (ADR-035): a finding always says its next step. */
+  fix: string;
   sourceUrl: string;
   /** Repo-relative folders under fixtures/. Tests check they exist; the npm package omits them. */
   fixtures: { positive: string; negative: string };
@@ -53,7 +54,7 @@ const FIELDS = {
   severity: true,
   detector: true,
   message: true,
-  fix: false,
+  fix: true,
   sourceUrl: true,
   fixtures: true,
 };
@@ -177,7 +178,7 @@ function readEntry(fullPath: string, path: string, file: string): CatalogEntry |
   if (/[\r\n]/.test(title)) return `${file}: title must be a single line of text.`;
   if (!isText(detector)) return `${file}: detector must be a non-empty string.`;
   if (!isText(message)) return `${file}: message must be a non-empty string.`;
-  if (fix !== undefined && !isText(fix)) return `${file}: fix must be a non-empty string.`;
+  if (!isText(fix)) return `${file}: fix must be a non-empty string.`;
   if (!isOfficialSource(sourceUrl)) {
     return `${file}: sourceUrl must be a canonical https URL on an official host (${OFFICIAL_HOSTS.join(", ")}), with no credentials or port (got ${describe(sourceUrl)}).`;
   }
@@ -196,7 +197,7 @@ function readEntry(fullPath: string, path: string, file: string): CatalogEntry |
     severity,
     detector,
     message,
-    ...(fix === undefined ? {} : { fix }),
+    fix,
     sourceUrl,
     fixtures: { positive, negative },
   };
