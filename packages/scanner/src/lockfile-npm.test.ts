@@ -498,6 +498,42 @@ describe("a lockfile that can't be read gives a diagnostic, never a crash", () =
     unreadable(content, NOT_JSON);
   });
 
+  describe("nesting", () => {
+    const NESTED =
+      "This lockfile is nested more than 100 levels deep, which a lockfile never is, so its packages weren't read.";
+    const MIB16 = 16 * 1024 * 1024;
+
+    it("stops 16 MiB of opening brackets before JSON.parse can run out of memory", () => {
+      unreadable("[".repeat(MIB16), NESTED);
+      unreadable('{"a":'.repeat(Math.floor(MIB16 / 5)), NESTED);
+      unreadable('{"a":['.repeat(Math.floor(MIB16 / 6)), NESTED);
+    });
+
+    it("allows 100 levels and refuses 101", () => {
+      // Valid JSON either way, so only the depth check can tell them apart.
+      unreadable(`${"[".repeat(100)}${"]".repeat(100)}`, NOT_OBJECT);
+      unreadable(`${"[".repeat(101)}${"]".repeat(101)}`, NESTED);
+    });
+
+    it("sees a string end after an escaped backslash, so brackets after it count", () => {
+      // The first string ends in one backslash, the second in two: a check that skipped one
+      // character too many after a backslash would stay inside the string and miss the brackets.
+      const more = ",[".repeat(101);
+      unreadable(`${String.raw`["x\\"`}${more}`, NESTED);
+      unreadable(`${String.raw`["x\\\\"`}${more}`, NESTED);
+    });
+
+    it("counts closing brackets, so a long flat file isn't nested", () => {
+      unreadable(`[${"[],".repeat(50_000)}[]]`, NOT_OBJECT);
+    });
+
+    it("ignores brackets and escaped quotes inside strings", () => {
+      const tricky = `${"[{".repeat(300)}"${"{[".repeat(300)}`;
+      const lockfile = lock({ "node_modules/a": { version: "1.0.0", resolved: tricky } });
+      expect(read(lockfile).packages).toEqual([pkg("a", "1.0.0", { direct: false })]);
+    });
+  });
+
   it("reports a lockfile cut off anywhere as not valid JSON", () => {
     const whole = fixture("v3");
     for (const end of [1, 2, 50, 400, 1500, whole.length - 3, whole.length - 2]) {

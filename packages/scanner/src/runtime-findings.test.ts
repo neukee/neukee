@@ -535,11 +535,12 @@ describe("missingRuleIds", () => {
     expect(missingRuleIds(entries)).toEqual([]);
   });
 
-  it("names every runtime rule a catalog lacks, in id order", () => {
+  it("names every rule a catalog lacks: the runtime rules in id order, then the native one", () => {
     expect(missingRuleIds([])).toEqual([
       "runtime/below-target",
       "runtime/end-of-life",
       "runtime/sources-disagree",
+      "native/install-script",
     ]);
     const withoutEndOfLife = entries.filter((entry) => entry.id !== "runtime/end-of-life");
     expect(missingRuleIds(withoutEndOfLife)).toEqual(["runtime/end-of-life"]);
