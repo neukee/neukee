@@ -16,6 +16,8 @@ Working name **Neukee** (trademark check pending; rename in T-053). A local-firs
 - A date in `docs/BRIEF.md` §7 at risk by more than 3 days: tell Sreeram the same day, with options.
 - **Commit on the task branch every time the tests pass,** even mid-task, so no green step is ever lost.
 - **When Sreeram says usage is above 80%,** don't start a new task. Commit the current step on its branch and run `/wrap`.
+- **Report once a day** (ADR-038): what merged, what is in progress, the launch task count out of 51, and the real `neukee scan` output on an answer-key repository. **Never idle:** if blocked on one task, start another; commit every green step.
+- **Speed without mistakes (ADR-039):** the sixteen rules in the section of that name below are not optional.
 
 ## Commands
 
@@ -31,7 +33,7 @@ Working name **Neukee** (trademark check pending; rename in T-053). A local-firs
 3. Implement the smallest change that makes them pass. Stay inside the task's scope.
 4. Run `pnpm verify`. Read failures; fix causes, not symptoms.
 5. Commit on a branch named `t-XXX-short-name` with message `T-XXX: <what changed>`. Never commit to `main` directly. Commit before the review, so the SHA you quote is exactly what was reviewed.
-6. Ask the `reviewer` subagent to review that commit: the diff, the task and the spec sections it touches. It runs on Sonnet; pass Opus explicitly only for foundational reviews (hostile-input parsing: T-005b, T-005c, T-015, T-016, T-021) or when Sreeram asks. Fix what it finds in a new commit, re-run `pnpm verify`, have the reviewer check the new commit, and quote its verdict with the SHA it reviewed in the PR (ADR-016).
+6. Ask the `reviewer` subagent to review that commit: the diff, the task and the spec sections it touches. It runs on Sonnet; pass Opus for parser code (any code reading untrusted input: lockfile and manifest readers, the parse child process and its limits, AST code, source-file rules), hostile-input readers and matching logic, or when Sreeram asks. Fix what it finds in a new commit, re-run `pnpm verify`, have the reviewer check the new commit, and quote its verdict with the SHA it reviewed in the PR (ADR-016).
 7. Put `docs/DECISIONS.md` changes (architecture, schema, dependencies or targets) in the task PR. Updates to `docs/TASKS.md`, `docs/PROGRESS.md` and `docs/REVIEW-QUEUE.md` go on the day's `docs-sync/YYYY-MM-DD` branch, pushed after each update and merged at `/wrap` (ADR-016). Task PRs never touch those three files.
 8. Run `pnpm check:all`, push the task branch, `gh pr create --fill`, comment `@coderabbitai review`, `gh pr checks --watch`. Fix CI failures and real findings. Then merge as described in "Merging" (ADR-010, ADR-038).
 
@@ -39,7 +41,7 @@ Working name **Neukee** (trademark check pending; rename in T-053). A local-firs
 
 - **Standing approval for task PRs (ADR-016, ADR-038).** Merge without asking when all of these hold:
   - the 4 verify jobs and the quality job are green (a red job that is the known Windows race of T-005e is re-run, never ignored);
-  - the reviewer's **PASS** verdict is quoted in the PR with the SHA it reviewed, and that SHA is the PR's head: Opus for parser code, hostile-input readers and matching logic, Sonnet for everything else. A CHANGES REQUIRED verdict blocks the merge until a new review of the head passes. If any commit lands after a PASS, re-run the reviewer on just those commits and quote the new verdict with the new head SHA;
+  - the reviewer's **PASS** verdict is quoted in the PR with the SHA it reviewed, and that SHA is the PR's head: Opus for parser code (code reading untrusted input: lockfile and manifest readers, the parse child process and its limits, AST code, source-file rules), hostile-input readers and matching logic, Sonnet for everything else. A CHANGES REQUIRED verdict blocks the merge until a new review of the head passes. If any commit lands after a PASS, re-run the reviewer on just those commits and quote the new verdict with the new head SHA;
   - the PR opens with the four-line check below.
     Squash-merge with the PR title in Conventional Commits form. Core type and schema changes, CLI behavior, CI and workflow changes, Action permissions at least privilege, dependencies (an ADR entry first, an exact pin) and snapshot updates (with the reason) are approved in advance by ADR-038; list each in the four-line check.
 - **CodeRabbit (ADR-038).** Request `@coderabbitai review` on every PR, and never wait more than 1 hour for it. A review that arrives is read: fix real findings in the PR, or in a follow-up PR if it has already merged. After a third round of minor findings, log the rest in `docs/REVIEW-QUEUE.md` and merge.
@@ -53,8 +55,7 @@ Working name **Neukee** (trademark check pending; rename in T-053). A local-firs
   - New dependencies, core type/schema, CI, workflow, permission or security-model changes: list, or "none"
 - **Merge only when** every CI check is green and the reviewer's PASS is quoted on the PR's head SHA (CodeRabbit: see above). Squash-merge and delete the branch (`gh pr merge <n> --squash --delete-branch`), then `git switch main` and `git pull`. Run `gh pr merge` only from the main checkout, never from inside a worktree: `--delete-branch` also removes the merged branch's worktree and its folder.
 - **Minor CodeRabbit findings** in docs, comments, tests or tooling: fix them, reply on the thread, and continue under the existing approval. List each one in the merge summary.
-- **If a PR gets a third round of minor findings, stop fixing.** Log the rest as follow-ups in `docs/REVIEW-QUEUE.md`, resolve each thread with a short reply, and merge under the existing approval.
-- **Findings from CodeRabbit or the reviewer are fixed, tests first** (also product code, core types, security, CI or dependencies), then re-reviewed; only the list in "Rules" below needs Sreeram. If you disagree with a finding, reply with the reason.
+- **Findings from CodeRabbit or the reviewer are fixed, tests first** (also product code, core types, security, CI or dependencies), then re-reviewed; only the list in "Rules" below needs Sreeram, and `CLAUDE.md` or `.claude/` edits beyond ADR-038. If you disagree with a finding, reply with the reason.
 
 ## Rules (non-negotiable)
 
@@ -69,7 +70,7 @@ Working name **Neukee** (trademark check pending; rename in T-053). A local-firs
 - **Respect the dependency direction:** `action → cli → scanner → core`; `core` imports nothing internal.
 - **Deterministic output:** sort findings; no timestamps except `scannedAt`; no `Math.random`.
 - **Detectors never throw.** Errors become `Diagnostic` entries; one bad file never stops a scan.
-- **Stop and ask the person** only before: publishing to npm or creating a release; force-pushing or rewriting `main`; deleting data, branches with unmerged work or repositories; changing repository visibility or organization settings; anything involving secrets or tokens (ADR-038 approves everything else in advance). Pushing a task branch and opening, commenting on and watching its PR are routine (ADR-010).
+- **Stop and ask the person** only before: publishing to npm or creating a release; force-pushing or rewriting `main`; deleting data, branches with unmerged work or repositories; changing repository visibility or organization settings; anything involving secrets or tokens (the job's own `GITHUB_TOKEN` in T-040b is approved); and `CLAUDE.md` or `.claude/` edits beyond ADR-038. ADR-038 approves everything else in advance. Pushing a task branch and opening, commenting on and watching its PR are routine (ADR-010).
 
 ## Quality bar (non-negotiable)
 
@@ -93,6 +94,27 @@ The reviewer subagent checks every item below (ADR-012).
 - **Every bug fix starts with a failing test** that reproduces it.
 - **Tests check behavior, not internals.** Assert on outputs and observable effects, never on private helpers or call counts.
 - **Fixtures live only in the top-level `fixtures/` folder;** the reviewer flags fixtures anywhere else.
+
+## Speed without mistakes (ADR-039)
+
+Two AI sessions build in parallel, so mistakes compound silently unless these hold. They are not optional.
+
+1. **`main` is always green.** If it breaks, revert first and investigate second; nobody builds on a red `main`.
+2. **The tool must work, not just the tests.** After every merge to `main`, session 1 runs the end-to-end check: a fresh build, `neukee scan` on the fixture corpus and on at least one answer-key repository, diffed against the last known-good output. An unexplained change in findings blocks the next merge.
+3. **Tests that can fail.** Every new test is seen failing first, asserts observable behavior (report output, exit code, diagnostics), and for new logic a hand mutation (break the line, see the test fail) is noted in the PR.
+4. **No invented facts.** Every catalog fact, version, date and API behavior comes from an official source fetched in this session, with the URL and the exact supporting sentence quoted in the PR. "I recall" is never evidence.
+5. **Claims need proof.** Never write "done", "passes" or "fixed" without the command and its output in the PR or report.
+6. **No collisions between sessions.** Claim a task before starting it (a one-line PROGRESS entry for session 1, the PR title for session 2); stay inside the task's own files and say so if you touch the other session's; merge `main` into your branch at least twice a day and before opening a PR.
+7. **Small PRs.** Source changes under about 300 lines; larger tasks split into stacked PRs that each work.
+8. **Integration, not just units.** Every detector, reader or renderer PR has at least one end-to-end test through `scan()` or the CLI.
+9. **Hostile input, always.** Every new reader or rule gets malformed, empty, huge, CRLF, symlink and non-ASCII cases.
+10. **No leaks.** Every new output path is tested for absolute paths, file contents and secrets.
+11. **No silent flakes.** A test that fails intermittently is never re-run until green and ignored: fix it the same day, or log it in `docs/REVIEW-QUEUE.md` with the cause and a tracking task.
+12. **No scope creep.** Build exactly the task's done-when; ideas beyond it go to REVIEW-QUEUE as one line.
+13. **No hidden dependencies or performance regressions.** A new dependency needs an ADR and an exact pin (prefer Node's standard library). Session 1 keeps the 100,000-line benchmark (under 60 s and 1 GB) and runs it after parser or detector merges; a regression over 20% blocks the next merge until explained.
+14. **Context is never lost.** Commit every green step; before a session ends, push the branch and write the exact next step (task, file, failing test) in PROGRESS "Resume here" or the PR.
+15. **Determinism and safety rules are absolute:** no network in product code, never run scanned code, sorted deterministic output, detectors never throw, never weaken a test.
+16. **Honest status.** Reports state what works when you run it; never report a feature as working until it runs end to end.
 
 ## When you are unsure
 
