@@ -60,6 +60,20 @@ describe("scan", () => {
     expect(report.stats).toEqual({ filesScanned: 8, filesSkipped: 0 });
   });
 
+  // T-021c: the scan's total time for checking source files must not touch an ordinary repository,
+  // however many files it has (here two batches of the child's, with a broken file in each).
+  it("checks every source file of an ordinary repository, and says nothing about time", () => {
+    const files: Record<string, string> = {};
+    for (let i = 0; i < 1200; i++) files[`src/f${i}.ts`] = "export const a = 1;\n";
+    files["src/broken-a.ts"] = "const a: number = ;\n";
+    files["src/z/broken-b.ts"] = "const b: number = ;\n";
+    const report = scan(tempRepo(files), [NODE_24], tool, options);
+    expect(validateReport(report).valid).toBe(true);
+    expect(report.stats.filesScanned).toBe(1202);
+    expect(report.diagnostics.map((d) => d.file)).toEqual(["src/broken-a.ts", "src/z/broken-b.ts"]);
+    expect(JSON.stringify(report.diagnostics)).not.toMatch(/total time|not checked/);
+  }, 60_000);
+
   it("reports files skipped for exceeding the size limit", () => {
     const root = tempRepo();
     writeFileSync(join(root, "over-limit.bin"), Buffer.alloc(1024 * 1024 + 1));

@@ -43,6 +43,14 @@ const MAX_BATCH_BYTES = 16 * 1024 * 1024;
  */
 const MAX_FAILURES = 25;
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+/**
+ * The time all the children together may take in one scan (T-021c, ADR-038). A file is limited to
+ * `fileMs` and a batch to what its files may take, but a repository of many files that each stay
+ * under those, such as 700 KB of `<!--` lines at 1.9 s a file, is not. The same 9,305 files that
+ * took 5.1 s unloaded took 8.5 s on a busy machine, so 100,000 files, more source than almost any
+ * repository holds, would take 55 to 92 s. Five minutes is more than three times the larger.
+ */
+const TOTAL_MS = 300_000;
 /** On top of the limit for each file, for starting the child and loading the parser. */
 const START_MS = 3000;
 
@@ -62,14 +70,26 @@ export interface SourceChecker {
   finish(): Diagnostic[];
 }
 
-/** `entry` is the child to run, and is only ever changed by tests. */
-export function sourceChecker(options: { limits?: Limits; entry?: string } = {}): SourceChecker {
-  const { limits = DEFAULT_LIMITS, entry = CHILD } = options;
+/** `entry` and `totalMs` are only ever changed by tests. */
+export function sourceChecker(
+  options: { limits?: Limits; entry?: string; totalMs?: number } = {},
+): SourceChecker {
+  const { limits = DEFAULT_LIMITS, entry = CHILD, totalMs = TOTAL_MS } = options;
   const diagnostics: Diagnostic[] = [];
   let batch: SourceFile[] = [];
   let bytes = 0;
   let failures = 0;
   let stopped = false;
+  /** The time the children have taken, and the files left unchecked when it ran out. */
+  let spent = 0;
+  let outOfTime = false;
+  let notChecked = 0;
+
+  function stopForTime(files: number): void {
+    stopped = true;
+    outOfTime = true;
+    notChecked += files;
+  }
 
   function flush(): void {
     let rest = batch;
@@ -84,7 +104,18 @@ export function sourceChecker(options: { limits?: Limits; entry?: string } = {})
         });
         return;
       }
-      const run = runChild(rest, limits, entry);
+      const left = totalMs - spent;
+      if (left <= 0) {
+        stopForTime(rest.length);
+        return;
+      }
+      const run = runChild(rest, limits, entry, left);
+      spent += run.ms;
+      if (run.outOfTime) {
+        diagnostics.push(...run.diagnostics);
+        stopForTime(rest.length - run.done);
+        return;
+      }
       if (!run.started) {
         stopped = true;
         diagnostics.push(notStarted());
@@ -101,16 +132,22 @@ export function sourceChecker(options: { limits?: Limits; entry?: string } = {})
 
   return {
     add(file) {
-      if (stopped || !isSourceFile(file.path)) return;
+      if (!isSourceFile(file.path)) return;
       const size = Buffer.byteLength(file.content, "utf8");
       // Checked before the file joins, so only a file bigger than the limit goes over it, alone.
-      if (bytes + size > MAX_BATCH_BYTES) flush();
+      if (!stopped && bytes + size > MAX_BATCH_BYTES) flush();
+      // The flush above can stop the scan, and then this file is one of those not checked.
+      if (stopped) {
+        if (outOfTime) notChecked++;
+        return;
+      }
       batch.push(file);
       bytes += size;
       if (batch.length >= MAX_BATCH_FILES) flush();
     },
     finish() {
       if (!stopped) flush();
+      if (outOfTime) diagnostics.push(outOfTimeDiagnostic(totalMs, notChecked));
       return diagnostics;
     },
   };
@@ -121,6 +158,14 @@ function notStarted(): Diagnostic {
     level: "error",
     message:
       "Source files were not checked, because the parser process could not be started. If node runs with --permission, it needs --allow-child-process and --allow-worker.",
+  };
+}
+
+/** No file's name or text: a count is all there is to say about files nobody looked at. */
+function outOfTimeDiagnostic(totalMs: number, notChecked: number): Diagnostic {
+  return {
+    level: "error",
+    message: `Checking source files used up the total time this scan allows for it (${totalMs / 1000} s). Source files not checked: ${notChecked}, so findings in them are missing.`,
   };
 }
 
@@ -159,20 +204,44 @@ interface ChildRun {
   done: number;
   /** Why the child was stopped, when it was stopped on purpose and didn't crash. */
   stopped: "time" | "memory" | undefined;
+  /** How long the child ran. */
+  ms: number;
+  /**
+   * Whether the child was killed for the scan's total time and not for a file's. Then it said
+   * nothing wrong about any file, and not being ready or not having answered says nothing either.
+   */
+  outOfTime: boolean;
 }
 
-const NOT_STARTED: ChildRun = { started: false, diagnostics: [], done: 0, stopped: undefined };
+const NOT_STARTED: ChildRun = {
+  started: false,
+  diagnostics: [],
+  done: 0,
+  stopped: undefined,
+  ms: 0,
+  outOfTime: false,
+};
 
-function runChild(files: readonly SourceFile[], limits: Limits, entry: string): ChildRun {
+/** `budgetMs` is what is left of the scan's total time; the child is killed when it is spent. */
+function runChild(
+  files: readonly SourceFile[],
+  limits: Limits,
+  entry: string,
+  budgetMs: number,
+): ChildRun {
+  const backstop = limits.fileMs * files.length + START_MS;
+  const budgeted = budgetMs <= backstop;
+  const began = performance.now();
   let result: SpawnSyncReturns<string>;
   try {
     result = spawnSync(process.execPath, [entry, String(limits.fileMs), String(limits.memoryMb)], {
       input: JSON.stringify(files.map(({ path, content }) => ({ path, content }))),
       encoding: "utf8",
       maxBuffer: MAX_OUTPUT_BYTES,
-      // The child's watchdog is what stops a file. This is for one that died after it started, or
-      // whose kill failed: a child with no watchdog from the start parses nothing.
-      timeout: limits.fileMs * files.length + START_MS,
+      // The child's watchdog is what stops a file. The backstop is for one that died after it
+      // started, or whose kill failed: a child with no watchdog from the start parses nothing.
+      // `timeout` of 0 would mean none, but a budget that has run out never gets this far.
+      timeout: Math.ceil(budgeted ? budgetMs : backstop),
       killSignal: "SIGKILL",
       stdio: ["pipe", "pipe", "ignore"],
       // Not the scanned repository, which is where the scanner is usually run from.
@@ -183,10 +252,11 @@ function runChild(files: readonly SourceFile[], limits: Limits, entry: string): 
     // node refuses to run it at all: its permission model, or a path it can't take as an argument.
     return NOT_STARTED;
   }
-  const run = readAnswers(result.stdout ?? "", files);
-  const backstop =
+  const run = { ...readAnswers(result.stdout ?? "", files), ms: performance.now() - began };
+  const killed =
     result.error !== undefined && "code" in result.error && result.error.code === "ETIMEDOUT";
-  return backstop ? { ...run, stopped: run.stopped ?? "time" } : run;
+  if (!killed) return run;
+  return budgeted ? { ...run, outOfTime: true } : { ...run, stopped: run.stopped ?? "time" };
 }
 
 /**
@@ -195,7 +265,7 @@ function runChild(files: readonly SourceFile[], limits: Limits, entry: string): 
  * word that it ran out of time or memory. Any other line is ignored, and the last piece of output
  * is thrown away because the child may have been killed in the middle of it.
  */
-function readAnswers(output: string, files: readonly SourceFile[]): ChildRun {
+function readAnswers(output: string, files: readonly SourceFile[]): Omit<ChildRun, "ms"> {
   const diagnostics: Diagnostic[] = [];
   let done = 0;
   let stopped: ChildRun["stopped"];
@@ -217,7 +287,7 @@ function readAnswers(output: string, files: readonly SourceFile[]): ChildRun {
     diagnostics.push(...checked);
     done++;
   }
-  return { started: true, diagnostics, done, stopped };
+  return { started: true, diagnostics, done, stopped, outOfTime: false };
 }
 
 /** Messages are ours, short and plain ASCII; the file's name is what this side sent. */
