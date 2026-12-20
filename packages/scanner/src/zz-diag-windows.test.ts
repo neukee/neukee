@@ -104,6 +104,41 @@ describe("T-005e diagnostic", () => {
     say(
       `pairs: ${PAIRS} different file pairs; judged the same file by Number dev/ino: ${numberEqual}; by bigint dev/ino: ${bigintEqual}`,
     );
+    // The exact creation order of discovery-race.test.ts setupRace(), many times.
+    let replayNumberEqual = 0;
+    let replayBigintEqual = 0;
+    let replayAboveSafe = 0;
+    const samples: string[] = [];
+    const REPLAYS = 600;
+    for (let i = 0; i < REPLAYS; i++) {
+      const dir = mkdtempSync(join(tmpdir(), "neukee-replay-"));
+      const nested = join(dir, "repo", "nested");
+      const out = join(dir, "outside");
+      mkdirSync(nested, { recursive: true });
+      mkdirSync(out);
+      const insideFile = join(nested, "secret.txt");
+      const outsideFile = join(out, "secret.txt");
+      writeFileSync(insideFile, "inside");
+      writeFileSync(outsideFile, "outside");
+      const fd = openSync(outsideFile, "r");
+      const opened = fstatSync(fd);
+      const openedBig = fstatSync(fd, { bigint: true });
+      closeSync(fd);
+      const current = statSync(insideFile);
+      const currentBig = statSync(insideFile, { bigint: true });
+      const same = opened.dev === current.dev && opened.ino === current.ino;
+      if (same) replayNumberEqual++;
+      if (openedBig.dev === currentBig.dev && openedBig.ino === currentBig.ino) replayBigintEqual++;
+      if (openedBig.ino > BigInt(Number.MAX_SAFE_INTEGER)) replayAboveSafe++;
+      if (same || samples.length < 3) {
+        samples.push(
+          `${same ? "COLLISION" : "sample"} insideIno=${currentBig.ino} outsideIno=${openedBig.ino} asNumbers ${current.ino} vs ${opened.ino}`,
+        );
+      }
+    }
+    say(
+      `replay: ${REPLAYS} runs of the race test's file setup; outside file ino above 2^53: ${replayAboveSafe}; judged the same file by Number dev/ino: ${replayNumberEqual}; by bigint dev/ino: ${replayBigintEqual}\n${samples.slice(0, 8).join("\n")}`,
+    );
     const report = `T005E-DIAG\n${lines.join("\n")}`;
     // vitest hides the output of a passing test, so on Windows the report goes in a failure message.
     if (process.platform === "win32") throw new Error(report);
