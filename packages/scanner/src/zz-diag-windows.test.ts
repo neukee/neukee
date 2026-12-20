@@ -4,10 +4,16 @@ import { execFileSync } from "node:child_process";
 import {
   closeSync,
   fstatSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
+  readSync,
+  realpathSync,
+  renameSync,
   statSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -139,6 +145,37 @@ describe("T-005e diagnostic", () => {
     say(
       `replay: ${REPLAYS} runs of the race test's file setup; outside file ino above 2^53: ${replayAboveSafe}; judged the same file by Number dev/ino: ${replayNumberEqual}; by bigint dev/ino: ${replayBigintEqual}\n${samples.slice(0, 8).join("\n")}`,
     );
+    // The race test's "open" mode, step by step, with every value readFileOnce looks at.
+    const steps: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const dir = mkdtempSync(join(tmpdir(), "neukee-open-"));
+      mkdirSync(join(dir, "repo"), { recursive: true });
+      const root = realpathSync(join(dir, "repo"));
+      const nested = join(root, "nested");
+      const out = join(dir, "outside");
+      const moved = join(dir, "original");
+      mkdirSync(nested);
+      mkdirSync(out);
+      const target = join(nested, "secret.txt");
+      writeFileSync(target, "inside");
+      writeFileSync(join(out, "secret.txt"), "outside");
+      const before = lstatSync(target);
+      renameSync(nested, moved);
+      symlinkSync(realpathSync(out), nested, "junction");
+      const fd = openSync(target, "r");
+      unlinkSync(nested);
+      renameSync(moved, nested);
+      const opened = fstatSync(fd, { bigint: true });
+      const current = statSync(target, { bigint: true });
+      const real = realpathSync(target);
+      const buffer = Buffer.alloc(16);
+      const count = readSync(fd, buffer, 0, 16, 0);
+      closeSync(fd);
+      steps.push(
+        `open#${i}: lstat link=${before.isSymbolicLink()} file=${before.isFile()} | fstat dev=${opened.dev} ino=${opened.ino} size=${opened.size} | stat dev=${current.dev} ino=${current.ino} size=${current.size} | same=${opened.dev === current.dev && opened.ino === current.ino} | realpathInRoot=${real.startsWith(root)} | readFromHandle="${buffer.subarray(0, count).toString()}" | nestedNow=${lstatSync(nested).isDirectory() ? "dir" : "other"}`,
+      );
+    }
+    say(steps.join("\n"));
     const report = `T005E-DIAG\n${lines.join("\n")}`;
     // vitest hides the output of a passing test, so on Windows the report goes in a failure message.
     if (process.platform === "win32") throw new Error(report);
