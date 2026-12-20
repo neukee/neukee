@@ -17,7 +17,6 @@ import { sarifLog } from "./sarif.js";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const catalog = loadCatalog(`${repoRoot}catalog`);
-const NODE_24: ReportTarget = { tool: "node", version: "24", source: "flag" };
 const TOOL = { name: "neukee", version: "0.0.0" };
 const SCANNED_AT = "2026-12-20T12:00:00.000Z";
 
@@ -26,6 +25,7 @@ const SCANNED_AT = "2026-12-20T12:00:00.000Z";
  * a range, a package), not just the rule's general text. Written by hand, one line per rule.
  */
 const EVIDENCE: Record<string, RegExp> = {
+  "native/install-script": /\S+@\d[\w.-]* is flagged by the lockfile as running an install script/,
   "runtime/below-target":
     /(pins Node\.js \d+|engines\.node allows "[^"]+"), below the target Node\.js 24/,
   "runtime/end-of-life": /pins Node\.js 18, which reached end-of-life on 2025-04-30/,
@@ -49,7 +49,12 @@ const reportFor = (entry: CatalogEntry): ScanReport =>
   });
 
 /** Words and digits only, so a text can be found again after a renderer escaped its punctuation. */
-const plain = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+// The Markdown renderer writes `@<span></span>` so that GitHub never reads a package name as a mention.
+const plain = (text: string) =>
+  text
+    .replaceAll("<span></span>", "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
 
 describe("the finding contract: every catalog entry is covered", () => {
   it("loads without errors", () => {
