@@ -18,6 +18,8 @@ const race = vi.hoisted(() => ({
   didSwap: false,
   /** Makes the two files of an "open" race look alike to any caller that reads `ino` as a Number. */
   roundInode: false,
+  /** With `roundInode`: both files get the very same inode, and the outside file another device. */
+  otherDevice: false,
   /** The real inode of the outside file, so the mock can tell which file a stat describes. */
   outsideInode: 0n,
 }));
@@ -40,9 +42,16 @@ function wantsBigint(options: unknown): boolean {
  * 53. Asked for a Number the two files get the same one; asked for a bigint they stay different.
  */
 function withSyntheticInode<T extends object>(stats: T, realInode: bigint, options: unknown): T {
-  const exact = realInode === race.outsideInode ? OUTSIDE_INODE : INSIDE_INODE;
-  return Object.assign(Object.create(Object.getPrototypeOf(stats)), stats, {
-    ino: wantsBigint(options) ? exact : Number(exact),
+  const outside = realInode === race.outsideInode;
+  const exact = outside && !race.otherDevice ? OUTSIDE_INODE : INSIDE_INODE;
+  if (outside && race.otherDevice) {
+    const dev: unknown = Reflect.get(stats, "dev");
+    if (typeof dev === "bigint") Object.defineProperty(stats, "dev", { value: dev + 1n });
+    if (typeof dev === "number") Object.defineProperty(stats, "dev", { value: dev + 1 });
+  }
+  // Each call returns a fresh object, so it can be changed in place; it keeps its prototype.
+  return Object.defineProperty(stats, "ino", {
+    value: wantsBigint(options) ? exact : Number(exact),
   });
 }
 
@@ -148,10 +157,17 @@ afterEach(async () => {
     linkTo: "",
     didSwap: false,
     roundInode: false,
+    otherDevice: false,
     outsideInode: 0n,
   });
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
+
+const UNSAFE_FILE = {
+  level: "warning",
+  message: "Skipped a file that changed during the scan or is not safely inside the scan root.",
+  file: "nested/secret.txt",
+};
 
 const UNSAFE_NESTED = {
   level: "warning",
@@ -198,12 +214,6 @@ describe("discovery path races", () => {
     expect(files.some((file) => file.content === "outside")).toBe(false);
   });
 
-  const UNSAFE_FILE = {
-    level: "warning",
-    message: "Skipped a file that changed during the scan or is not safely inside the scan root.",
-    file: "nested/secret.txt",
-  };
-
   // T-005e: on Windows a file index is 64 bits and Node hands it over as a Number, which keeps 53.
   // Two files whose indexes differ in the low bits then compare equal, and the swapped-in outside
   // file passed for the inside one. The mock gives the two files such indexes on any system.
@@ -211,6 +221,20 @@ describe("discovery path races", () => {
     await setupRace();
     race.mode = "open";
     race.roundInode = true;
+
+    const events = Array.from(discoverFiles(race.root));
+    const files = events.flatMap((event) => (event.type === "file" ? [event.file] : []));
+    expect(race.didSwap).toBe(true);
+    expect(files.some((file) => file.content === "outside")).toBe(false);
+    expect(events).toContainEqual({ type: "diagnostic", diagnostic: UNSAFE_FILE });
+  });
+
+  // The inode alone can repeat across volumes; the device number is the other half of the identity.
+  it("does not take two files for one when only their device differs", async () => {
+    await setupRace();
+    race.mode = "open";
+    race.roundInode = true;
+    race.otherDevice = true;
 
     const events = Array.from(discoverFiles(race.root));
     const files = events.flatMap((event) => (event.type === "file" ? [event.file] : []));
@@ -327,6 +351,7 @@ describe("discovery path races", () => {
     expect(race.didSwap).toBe(true);
     expect(files.some((file) => file.content === "outside")).toBe(false);
     expect(events.some((event) => event.type === "skipped")).toBe(true);
+    expect(events).toContainEqual({ type: "diagnostic", diagnostic: UNSAFE_FILE });
   });
 
   // The size of a file outside the root must not decide anything: no "larger than" warning, which
@@ -386,6 +411,7 @@ describe("discovery path races", () => {
       expect(race.didSwap).toBe(true);
       expect(pathsOf(events)).not.toContain("nested/secret.txt");
       expect(events.filter((event) => event.type === "skipped")).toHaveLength(1);
+      expect(events).toContainEqual({ type: "diagnostic", diagnostic: UNSAFE_FILE });
     },
   );
 
