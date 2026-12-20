@@ -1,7 +1,14 @@
 import { fileURLToPath } from "node:url";
-import { type Finding, loadCatalog, type ReportTarget, type ScanReport } from "@neukee/core";
+import {
+  type CatalogEntry,
+  type Finding,
+  loadCatalog,
+  type ReportTarget,
+  type ScanReport,
+} from "@neukee/core";
 import { describe, expect, it } from "vitest";
-import { renderMarkdown, renderSarif, renderTerminal, scan } from "./index.js";
+import { renderMarkdown, renderTerminal, scan } from "./index.js";
+import { sarifLog } from "./sarif.js";
 
 // T-064 (ADR-035): every finding says why it fired, what to do and where the claim comes from.
 // The contract runs over the whole catalog, so a new rule is held to it the day it is added: it
@@ -28,8 +35,15 @@ const EVIDENCE: Record<string, RegExp> = {
 /** Rules whose detector isn't built yet. A rule leaves this list when its task lands (T-022). */
 const PENDING = ["next16/sync-request-apis"];
 
-const reportFor = (positive: string): ScanReport =>
-  scan(`${repoRoot}${positive}`, [NODE_24], TOOL, {
+/** The target an entry is about: its tool, at the major it was introduced in (24 for Node.js). */
+const targetOf = (entry: CatalogEntry): ReportTarget => ({
+  tool: entry.applies.tool,
+  version: entry.applies.introducedIn?.split(".")[0] ?? "24",
+  source: "flag",
+});
+
+const reportFor = (entry: CatalogEntry): ScanReport =>
+  scan(`${repoRoot}${entry.fixtures.positive}`, [targetOf(entry)], TOOL, {
     entries: catalog.entries,
     scannedAt: SCANNED_AT,
   });
@@ -46,19 +60,26 @@ describe("the finding contract: every catalog entry is covered", () => {
   it("lists every entry in EVIDENCE or PENDING, and nothing else", () => {
     const ids = catalog.entries.map((entry) => entry.id);
     const listed = [...Object.keys(EVIDENCE), ...PENDING];
-    expect([...ids].sort()).toEqual([...listed].sort());
+    expect(
+      [...ids].sort(),
+      "Add the new rule to EVIDENCE with the regexp its message must match, or to PENDING if its detector isn't built yet",
+    ).toEqual([...listed].sort());
   });
 
   it.each(PENDING)("%s still has no detector (move it to EVIDENCE when it gets one)", (id) => {
     const entry = catalog.entries.find((e) => e.id === id);
-    const report = reportFor(entry?.fixtures.positive ?? "");
-    expect(report.findings.filter((f) => f.ruleId === id)).toEqual([]);
+    if (entry === undefined) throw new Error(`${id} is in PENDING but not in the catalog`);
+    expect(
+      reportFor(entry).findings.filter((f) => f.ruleId === id),
+      `${id} has a detector now: move it from PENDING to EVIDENCE with the regexp its message must match`,
+    ).toEqual([]);
   });
 });
 
 describe.each(Object.entries(EVIDENCE))("the finding contract for %s", (id, evidence) => {
   const entry = catalog.entries.find((e) => e.id === id);
-  const report = reportFor(entry?.fixtures.positive ?? "");
+  if (entry === undefined) throw new Error(`${id} is in EVIDENCE but not in the catalog`);
+  const report = reportFor(entry);
   const findings: Finding[] = report.findings.filter((f) => f.ruleId === id);
 
   it("fires on its positive fixture", () => {
@@ -81,7 +102,7 @@ describe.each(Object.entries(EVIDENCE))("the finding contract for %s", (id, evid
     }
   });
 
-  it("says where it comes from: the catalog's official https source", () => {
+  it("says where it comes from: the catalog's https source (the loader enforces the official host)", () => {
     for (const finding of findings) {
       expect(finding.sourceUrl).toBe(entry?.sourceUrl);
       expect(new URL(finding.sourceUrl).protocol).toBe("https:");
@@ -96,7 +117,9 @@ describe.each(Object.entries(EVIDENCE))("the finding contract for %s", (id, evid
         expect(/^[A-Za-z]:/.test(location.file)).toBe(false);
       }
     }
+    // JSON doubles a Windows path's backslashes, so look for both spellings.
     expect(JSON.stringify(report)).not.toContain(repoRoot);
+    expect(JSON.stringify(report)).not.toContain(JSON.stringify(repoRoot).slice(1, -1));
   });
 
   it("shows all three in the terminal, Markdown and SARIF output", () => {
@@ -112,12 +135,7 @@ describe.each(Object.entries(EVIDENCE))("the finding contract for %s", (id, evid
     expect(plain(markdown)).toContain(plain(finding.fix ?? ""));
     expect(markdown).toContain(finding.sourceUrl);
 
-    const sarif = JSON.parse(renderSarif(report, catalog.entries)) as {
-      runs: {
-        tool: { driver: { rules: { id: string; help: { text: string }; helpUri?: string }[] } };
-        results: { ruleId: string; message: { text: string } }[];
-      }[];
-    };
+    const sarif = sarifLog(report, catalog.entries);
     const run = sarif.runs[0];
     const rule = run?.tool.driver.rules.find((r) => r.id === id);
     expect(run?.results.some((r) => r.ruleId === id && r.message.text === finding.message)).toBe(
