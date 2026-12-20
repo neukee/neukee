@@ -7,7 +7,7 @@ Working name **Neukee** (trademark check pending; rename in T-053). A local-firs
 - `docs/BRIEF.md` — **first, every session.** Who we are (Sreeram + Claude, nobody else), the goal, principles, decisions, dates, and when to stop and ask.
 - `docs/ARCHITECTURE.md` — the source of truth for structure, types, security model and quality gate.
 - `docs/SPEC-SCANNER.md` — exact scanner behavior and the launch targets.
-- `docs/TASKS.md` — the ordered task list. Work only on the task `/next` selects.
+- `docs/TASKS.md` — the ordered task list. Work only on the task `/next` selects, except that ADR-038's work split overrides `/next` until PR #40 merges: each session takes tasks from its own list.
 - `docs/PROGRESS.md`, `docs/DECISIONS.md`, `docs/REVIEW-QUEUE.md` — where things stand, why, and what needs a person.
 
 ## Sessions

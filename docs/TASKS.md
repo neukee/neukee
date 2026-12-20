@@ -381,7 +381,7 @@ Guardrails (Sreeram, 2026-11-23):
 ### T-065 · Baseline: record known findings, fail only on new ones
 
 - Status: todo (launch gate item 7; ADR-035)
-- Depends on: T-032, T-064, T-069
+- Depends on: T-033 (and PR #50, merged `89c15db`: the formats), T-064, T-069
 - Human review: no
 - Build: foundational (Opus): the baseline file is hostile input. `neukee baseline` writes `neukee-baseline.json` (a **format version field from day one**, sorted, LF); `neukee scan` applies it automatically or from `--baseline <file>`, and `--no-baseline` turns it off. A fingerprint is a SHA-256 of rule id, target, repo-relative file and the matched value or name, never the line number or file contents; the nth identical finding in a file counts separately. An entry may carry a `reason`. Hidden findings are counted (`stats.findingsSuppressed`, optional) and never affect the exit code; entries that no longer match are listed as removable.
 - Done when: after recording a baseline, a new finding exits 1 while the known ones are hidden and counted; fixing a known one reports a stale entry; a bad baseline never hides a finding.
@@ -392,7 +392,7 @@ Guardrails (Sreeram, 2026-11-23):
 ### T-040 · GitHub Action: job summary, SARIF upload, `fail-on`
 
 - Status: todo (launch gate item 7; moved from post-launch by ADR-035)
-- Depends on: T-032, T-065, T-067, T-068, T-069
+- Depends on: T-033 (and PR #50, merged `89c15db`: JSON and SARIF), T-065, T-067, T-068, T-069
 - Human review: yes (permissions and supply chain; T-052 before launch)
 - Build: foundational (Opus). `packages/action` with `action.yml`: a composite action that runs the bundled CLI (esbuild, committed under `dist/`), writes the markdown report to the job summary and uploads SARIF with GitHub's `upload-sarif` action pinned to a commit SHA. Inputs `targets`, `fail-on`, `path`, `sarif`, `baseline`, `comment`. Permissions: `contents: read`; `security-events: write` only when `sarif: true`. No `pull_request_target` guidance. `validateReport` reads `schema/scan-report.v1.json` relative to its module, so if the bundle calls it, ship `schema/` next to the bundle and test that path.
 - Done when: on a test repository the job summary appears, SARIF shows in code scanning and the job fails only per `fail-on`. Before the first tag it runs with `uses: ./`.
