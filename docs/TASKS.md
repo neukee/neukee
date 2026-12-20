@@ -277,7 +277,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-020 · Native addons: install-time builds (minimal)
 
-- Status: in progress (session 1, local only: branch `t-020-native-addons` stacked on `t-016-pnpm-lockfile`, part 1 at `6430c1c`; its PR opens after #37 merges). Part 1 passed Sonnet at `6430c1c` after two rounds (1585 tests): the npm reader refuses JSON nested over 100 levels before `JSON.parse`, `scan()` lists at most 500 native findings in all (one budget over every lockfile; each lockfile that couldn't list all of its flagged packages says how many it left out), and the catalog text says "may be". Decisions beyond the spec for its PR (ADR-032): the 500 cap, the 100-level limit, and "may be". Part 2, the second pnpm signal, waits for his decision.
+- Status: in progress (session 1): part 1 is PR #55 (Sonnet `PASS (reviewed 28e13d7)`, ADR-032); part 2, the `allowBuilds` signal, is next. pnpm's own documentation was read on 2026-12-17: https://pnpm.io/settings/build ("A map of package matchers to explicitly allow (`true`) or disallow (`false`) script execution."; the current page says it is read from `pnpm-workspace.yaml`) and https://pnpm.io/10.x/settings ("Added in: v10.26.0"; "This field replaces `onlyBuiltDependencies` and `ignoredBuiltDependencies`"). No page says a listed package has an install script, so the wording guard stands: the finding says "allowed to run install scripts", not "has one".
 - Depends on: T-015, T-016
 - Human review: no
 - Build: from the lockfile's install-script flags (npm `hasInstallScript`; pnpm `requiresBuild`, which a version 6 file always records and a version 9 file records only when the file happens to flag it: its absence says nothing, ADR-029), flag each dependency that runs an install script, typically a native build. Such a package has to be rebuilt, and often updated, for a new Node major. No version table, no network lookups (ADR-013). One catalog entry with an official source explaining why native addons depend on the Node version, fetched and quoted, never from memory. The finding names the package and the lockfile line. It says the flag shows an install script, which may be a native build ("may be", not "usually": nodejs.org's addon page doesn't say how often an install script is an addon build; Sonnet's first review, 2026-12-07).
@@ -334,7 +334,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-032 · JSON and SARIF
 
-- Status: in review (session 2, PR #50, head `97ba3a4`): Sonnet `PASS (reviewed 97ba3a4)`, CI green; Sreeram approved the merge (after #45, #48 and #47).
+- Status: in progress: PR #50 merged (`89c15db`, 2026-12-17; ADR-036); T-032 is done when T-032b merges
 - Depends on: T-030, T-033 (adds `--format json` and `--format sarif` to the CLI)
 - Human review: no
 - Note: findings may have no `locations` (repo-wide). Check whether GitHub code scanning needs a location on every SARIF result; if it does, use a documented fallback (for example the manifest that declared the version). Set `run.columnKind: "utf16CodeUnits"` explicitly, to match the report's columns (ADR-011).
@@ -342,10 +342,18 @@ Guardrails (Sreeram, 2026-11-23):
 - Later, additive (ADR-035): SARIF `partialFingerprints` from T-065's fingerprint.
 - Done when (T-032 is done only when both PRs have merged: #50 and the `skipped` follow-up, ADR-036): JSON output validates against the schema; SARIF validates against the SARIF 2.1.0 schema (vendored copy) and uploads cleanly in a test repo (manual check, note it in PROGRESS).
 
+### T-032b · The `skipped` flag on diagnostics (part of T-032)
+
+- Status: todo (session 2; ADR-036, ADR-038)
+- Depends on: T-032 (#50 merged)
+- Human review: no
+- Build: foundational (Opus), a parser PR. `Diagnostic` in `packages/core` and the report schema get a required boolean `skipped` (a core type and schema change, approved; `schemaVersion` stays 1 until the first npm release, ARCHITECTURE §5). Every diagnostic producer sets it: true when a file or a check was skipped or not completed, whatever the level; false for warnings that skip nothing. SARIF `executionSuccessful` is false when any diagnostic has `skipped: true` or is an error. A file a rule would read that is skipped without a diagnostic today (an oversized source file) gets one; files no rule reads (images) stay counted only. Symbolic links leave `stats.filesSkipped` and get `skipped: false`; the PR updates ADR-015's wording to match.
+- Done when: a test per producer pins its `skipped` value; a warning with `skipped: true` makes `executionSuccessful` false and one with `skipped: false` leaves it true; the oversized source file gives its diagnostic; goldens regenerated with the reason said.
+
 ### T-067 · Exit codes and `--fail-on`, complete and pinned
 
 - Status: todo (launch gate item 7; ADR-035)
-- Depends on: T-032 (which includes the `skipped` follow-up)
+- Depends on: T-032b (the `skipped` flag)
 - Human review: no
 - Build: routine (Sonnet). Add `--fail-on info`, and `--strict`, which exits 1 when the scan was incomplete. Without `--strict` the summary says "Scan incomplete: N problems may hide findings". Exit codes are listed in `--help` and the README.
 - "Incomplete" means a diagnostic with `skipped` set, whatever its level, or an error-level diagnostic (ADR-036, the T-032 follow-up).
@@ -355,7 +363,7 @@ Guardrails (Sreeram, 2026-11-23):
 ### T-068 · Targets: one supported list, and the default explained
 
 - Status: todo (launch gate item 7; ADR-035)
-- Depends on: T-032
+- Depends on: T-032 (the formats: #50 merged)
 - Human review: no
 - Build: routine (Sonnet). One exported list, `node@22`, `node@24`, `node@26`, `next@15`, `next@16` (`node@22` is new), used by the CLI, `--help`, the README table, the error message and the report. The output says what each target checks, derived from the catalog (for example "next@15: no rules yet", "node@22: version declarations only").
 - Done when: every supported target runs end to end and appears in `Targets:`, and the default is marked.
@@ -364,7 +372,7 @@ Guardrails (Sreeram, 2026-11-23):
 ### T-069 · Quiet output when nothing is wrong
 
 - Status: todo (launch gate item 7; ADR-035)
-- Depends on: T-032
+- Depends on: T-032 (the formats: #50 merged)
 - Human review: no
 - Build: routine (Sonnet). A clean terminal scan prints at most three lines: no findings, the targets, and a short clause on what isn't checked, so that a clean report never reads as "all clear for Node 26" (ADR-021, shortened for this case only). Today's full text moves behind `--verbose`. A clean markdown report is one line.
 - Done when: a clean scan is quiet in the terminal and markdown formats and exit codes are unchanged.
@@ -407,7 +415,7 @@ Guardrails (Sreeram, 2026-11-23):
 - Depends on: T-033, T-020, T-022, T-023 (it measures recall against the rules they build)
 - Human review: yes (every finding is checked by hand)
 - Build: choose 10 public Next.js/Node repos of different sizes and package managers (criteria and list in `docs/VALIDATION.md`); run `/validate-repo` on each; mark every finding `confirmed`, `false-positive` or `unsure`.
-- Done when: precision and recall are computed against the verified answer key (`docs/validation/answer-key.md`; recall is the share of the key's breaking changes the scanner reports) and recorded against target 1. The result is published in `docs/validation/` with every false positive and every miss listed. Every report from the run is checked for absolute paths, the home directory and file contents (launch gate item 5), and no run crashes or hangs (gate item 3). The set holds at least two monorepos, and every output format (terminal, markdown, JSON, SARIF) is checked for absolute paths and file contents (ADR-035). The recall threshold is proposed from this data and decided by Sreeram in an ADR (ADR-034); none is set before.
+- Done when: precision and recall are computed against the verified answer key (`docs/validation/answer-key.md`; recall is the share of the key's breaking changes the scanner reports) and recorded against target 1. The result is published in `docs/validation/` with every false positive and every miss listed. Every report from the run is checked for absolute paths, the home directory and file contents (launch gate item 5), and no run crashes or hangs (gate item 3). The set holds at least two monorepos, and every output format (terminal, markdown, JSON, SARIF) is checked for absolute paths and file contents (ADR-035). **AI head-to-head (ADR-038):** for each repository, an AI reviewer (Claude, given the repository at the same commit and the target versions, but not the scanner's output) lists what blocks the upgrade; the two lists are compared with each other and with the answer key (agreed, scanner only, AI only), and the comparison is published next to the precision and recall figures. The recall threshold is proposed from this data and decided by Sreeram in an ADR (ADR-034); none is set before.
 
 ### T-051 · Fix what validation found
 
@@ -469,7 +477,7 @@ Guardrails (Sreeram, 2026-11-23):
 ### T-055 · Launch
 
 - Status: todo
-- Depends on: every launch task above it and in Phase 5 (T-005e, T-035, T-036): the launch gate of ADR-034 and ADR-035. By number: T-011, T-012, T-019, T-020, T-021c, T-022, T-023, T-032, T-040, T-040b, T-050, T-051, T-052, T-053, T-054, T-061 to T-069 (T-064 and T-066 included)
+- Depends on: every launch task above it and in Phase 5 (T-005e, T-035, T-036): the launch gate of ADR-034 and ADR-035. By number: T-011, T-012, T-019, T-020, T-021c, T-022, T-023, T-032 (with T-032b), T-040, T-040b, T-050, T-051, T-052, T-053, T-054, T-061 to T-069 (T-064 and T-066 included)
 - Human review: yes (you press publish)
 - Build: trusted publishing can't do a package's first publish. Sreeram publishes v0.1.0 of each package once from his laptop with 2FA, then sets each package's trusted publisher (repo `neukee/neukee`, the release workflow) on npmjs.com and turns on "require 2FA and disallow tokens". Every later release goes through GitHub Actions.
 - Done when: the launch gate of ADR-034 and ADR-035 is met and its status table in `docs/PROGRESS.md` shows it; v0.1.0 on npm with provenance, trusted publishing configured for every package, README live with the Action workflow, launch post drafted (Show HN, LinkedIn, blog).

@@ -33,35 +33,34 @@ Working name **Neukee** (trademark check pending; rename in T-053). A local-firs
 5. Commit on a branch named `t-XXX-short-name` with message `T-XXX: <what changed>`. Never commit to `main` directly. Commit before the review, so the SHA you quote is exactly what was reviewed.
 6. Ask the `reviewer` subagent to review that commit: the diff, the task and the spec sections it touches. It runs on Sonnet; pass Opus explicitly only for foundational reviews (hostile-input parsing: T-005b, T-005c, T-015, T-016, T-021) or when Sreeram asks. Fix what it finds in a new commit, re-run `pnpm verify`, have the reviewer check the new commit, and quote its verdict with the SHA it reviewed in the PR (ADR-016).
 7. Put `docs/DECISIONS.md` changes (architecture, schema, dependencies or targets) in the task PR. Updates to `docs/TASKS.md`, `docs/PROGRESS.md` and `docs/REVIEW-QUEUE.md` go on the day's `docs-sync/YYYY-MM-DD` branch, pushed after each update and merged at `/wrap` (ADR-016). Task PRs never touch those three files.
-8. Run `pnpm check:all`, push the task branch, `gh pr create --fill`, comment `@coderabbitai review`, `gh pr checks --watch`. Fix CI failures and real CodeRabbit findings. Then merge as described in "Merging" (ADR-010).
+8. Run `pnpm check:all`, push the task branch, `gh pr create --fill`, comment `@coderabbitai review`, `gh pr checks --watch`. Fix CI failures and real findings. Then merge as described in "Merging" (ADR-010, ADR-038).
 
 ## Merging
 
-- **Standing approval for task PRs (ADR-016).** Merge without asking when all of these hold:
-  - the 4 verify jobs and the quality job are green;
-  - CodeRabbit reviewed the latest commit and every thread is resolved;
-  - the reviewer's **PASS** verdict is quoted in the PR with the SHA it reviewed, and that SHA is the PR's head. A CHANGES REQUIRED verdict blocks the merge until a new review of the head passes. If any commit lands after a PASS, re-run the reviewer on just those commits (Opus only when they change product code on a foundational task or matching logic; Sonnet for merges from main, docs, comments and test-only commits) and quote the new verdict with the new head SHA;
-  - the four-line check shows no core type or schema change, no new dependency, and no CI, workflow, permission or security-model change.
-    Squash-merge with the PR title in Conventional Commits form. Anything else needs Sreeram's approval, which he may give in advance for a specific PR, with conditions.
-- **Exception (ADR-030, ADR-034):** when CodeRabbit's free allowance is used up, a PR that isn't a parser PR and meets every other condition merges without waiting for it; the PR says "CodeRabbit skipped: rate limit". Parser PRs always wait. A parser PR is any PR that changes code reading untrusted input: lockfile and manifest readers, the parse child process and its limits, AST code, and source-file rules.
+- **Standing approval for task PRs (ADR-016, ADR-038).** Merge without asking when all of these hold:
+  - the 4 verify jobs and the quality job are green (a red job that is the known Windows race of T-005e is re-run, never ignored);
+  - the reviewer's **PASS** verdict is quoted in the PR with the SHA it reviewed, and that SHA is the PR's head: Opus for parser code, hostile-input readers and matching logic, Sonnet for everything else. A CHANGES REQUIRED verdict blocks the merge until a new review of the head passes. If any commit lands after a PASS, re-run the reviewer on just those commits and quote the new verdict with the new head SHA;
+  - the PR opens with the four-line check below.
+    Squash-merge with the PR title in Conventional Commits form. Core type and schema changes, CLI behavior, CI and workflow changes, Action permissions at least privilege, dependencies (an ADR entry first, an exact pin) and snapshot updates (with the reason) are approved in advance by ADR-038; list each in the four-line check.
+- **CodeRabbit (ADR-038).** Request `@coderabbitai review` on every PR, and never wait more than 1 hour for it. A review that arrives is read: fix real findings in the PR, or in a follow-up PR if it has already merged. After a third round of minor findings, log the rest in `docs/REVIEW-QUEUE.md` and merge.
 - **A PR that changes only Markdown docs or code comments** (including the daily docs-sync PR) merges under these rules without asking.
-- **Changes to `CLAUDE.md` or anything under `.claude/`** (agents, skills, hooks, settings) always need Sreeram's explicit approval, even in a docs-only or docs-sync PR.
-- **At most two tasks in flight:** one building and one in review, in separate worktrees. Never two building at once.
+- **Changes to `CLAUDE.md` or anything under `.claude/`** (agents, skills, hooks, settings) need Sreeram's explicit approval, even in a docs-only or docs-sync PR. ADR-038 approves in advance the edits that reflect the full-speed build order.
+- **Two tasks may build at once** (one per session, ADR-038, until v0.1.0 ships), each in its own worktree; never two builders on the same task.
 - **Every task PR's merge request opens with this four-line check:**
   - Tests added for this task: yes/no, how many
   - Files changed outside the task's area: list, or "none"
   - Decisions beyond the spec: list with ADR number, or "none"
   - New dependencies, core type/schema, CI, workflow, permission or security-model changes: list, or "none"
-- **Merge only when** every CI check is green, CodeRabbit has reviewed the latest commit (except as the Exception above allows), and every review thread is resolved. Squash-merge and delete the branch (`gh pr merge <n> --squash --delete-branch`), then `git switch main` and `git pull`. Run `gh pr merge` only from the main checkout, never from inside a worktree: `--delete-branch` also removes the merged branch's worktree and its folder.
+- **Merge only when** every CI check is green and the reviewer's PASS is quoted on the PR's head SHA (CodeRabbit: see above). Squash-merge and delete the branch (`gh pr merge <n> --squash --delete-branch`), then `git switch main` and `git pull`. Run `gh pr merge` only from the main checkout, never from inside a worktree: `--delete-branch` also removes the merged branch's worktree and its folder.
 - **Minor CodeRabbit findings** in docs, comments, tests or tooling: fix them, reply on the thread, and continue under the existing approval. List each one in the merge summary.
 - **If a PR gets a third round of minor findings, stop fixing.** Log the rest as follow-ups in `docs/REVIEW-QUEUE.md`, resolve each thread with a short reply, and merge under the existing approval.
-- **Stop and ask Sreeram** if a finding touches product code behavior, core types or the report schema, security, CI workflows or permissions, or dependencies, or if you disagree with CodeRabbit.
+- **Findings from CodeRabbit or the reviewer are fixed, tests first** (also product code, core types, security, CI or dependencies), then re-reviewed; only the list in "Rules" below needs Sreeram. If you disagree with a finding, reply with the reason.
 
 ## Rules (non-negotiable)
 
 - **Never weaken, skip or delete a test to make something pass.** If a test is wrong, fix it in a separate commit and explain why.
 - **Never update a snapshot without saying why** in the commit message and PROGRESS.
-- **No network access in product code or tests.** No `fetch`, sockets or DNS. Tests block the network on purpose.
+- **No network access in product code or tests.** No `fetch`, sockets or DNS. Tests block the network on purpose. The one exception is the Action's pull-request comment step (T-040b, ADR-035), which calls the GitHub API with the job's own token, lives only in the Action, and is proven by a guard test to be unreachable from the scanner, the CLI and core.
 - **Never run the scanned project's code, scripts or package manager.** The scanner only reads files.
 - **No absolute paths, secrets or file contents in reports** beyond the single line that locates a finding.
 - **Catalog entries come from official sources only.** Fetch and read the source before writing an entry; paste the exact URL. Never write an entry from memory.
@@ -70,7 +69,7 @@ Working name **Neukee** (trademark check pending; rename in T-053). A local-firs
 - **Respect the dependency direction:** `action → cli → scanner → core`; `core` imports nothing internal.
 - **Deterministic output:** sort findings; no timestamps except `scannedAt`; no `Math.random`.
 - **Detectors never throw.** Errors become `Diagnostic` entries; one bad file never stops a scan.
-- **Stop and ask the person** before: changing core types or the report schema, changing CI or release workflows, changing Action permissions, deleting files outside the current task, merging a PR (except as "Merging" allows: an advance approval, or a PR that changes only Markdown docs or code comments), pushing to `main`, force-pushing, publishing, or deleting branches. Pushing a task branch and opening, commenting on and watching its PR are routine and need no approval (ADR-010).
+- **Stop and ask the person** only before: publishing to npm or creating a release; force-pushing or rewriting `main`; deleting data, branches with unmerged work or repositories; changing repository visibility or organization settings; anything involving secrets or tokens (ADR-038 approves everything else in advance). Pushing a task branch and opening, commenting on and watching its PR are routine (ADR-010).
 
 ## Quality bar (non-negotiable)
 

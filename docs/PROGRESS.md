@@ -4,39 +4,24 @@ Updated by Claude at the end of every task (`/next`), every session (`/wrap`) an
 
 ## Resume here
 
-- **Last updated:** 2026-12-17 (session 1).
-- **Start next session with:** `git status`, then `/status`. If `main` doesn't hold this section yet, read it on `docs-sync/2026-12-08` (PR #48).
-- **Branches and worktrees:** `main` at `9d34572`. Under `../neukee-wt/`:
-  - `docs-sync` (`docs-sync/2026-12-08`, PR #48): ADR-034 to ADR-037 and the gate, reviewed by Sonnet; fixes for its findings are on the branch.
-  - `claude-md` (PR #49, CLAUDE.md exception and the parser-PR definition), `claude-skills` (PR #40), `t-060-docs` (PR #47).
-  - `t-032` (session 2, PR #50, head `97ba3a4`): the follow-up PR for the `skipped` flag starts after #50 merges.
-  - `dev-audit` (PR #51, seven of nine audit advisories).
-  - `t-020` (PR #55, T-020 part 1, Sonnet `PASS (reviewed 58679a2)`).
-  - `t-011` (parked, nothing written), `t-021b` (session 2's, its branch is merged), `t-021b-merge` and `dep43` (mine, scratch: remove), `t-038` (not mine: local only, two commits), `mvp-try` (scratch integration build of #45, #50 and T-020, never pushed).
-  - Dependabot: #52 (actions group), #53 (oxc-parser 0.162.0), #54 (dev-tools group) replace the approved #42 to #44 and need new decisions.
-- **Last finished:** #37 (T-016, `aad4bf5`, 2026-12-12) and #45 (T-021b, `9d34572`, 2026-12-17). MVP: 23 of 51 launch tasks done (45%). ADR-035 (2026-12-12) added T-064 to T-069, T-040 and T-040b to the earlier 42, and T-052 counts.
-- **Direction:** no launch date; v0.1.0 ships when the gate (ADR-034, ADR-035) is met. CodeRabbit is advisory and gates no merge (ADR-037, Sreeram 2026-12-17, wording to confirm). The first thing Sreeram wants is proof that the MVP works on real repositories: a scratch build was run on all 17 answer-key repositories on 2026-12-17 (see the daily log).
+- **Last updated:** 2026-12-20 (session 1).
+- **Start next session with:** `git status`, then `/status`. If `main` doesn't hold this section yet, read it on the newest `docs-sync/*` branch.
+- **Direction (Sreeram, 2026-12-20, ADR-038):** a completely built, working v0.1.0: all 51 launch tasks and the ADR-034 gate, no scope or quality cuts. Two sessions build in parallel with standing approvals; only npm publishing or releases, force-push or rewriting `main`, deleting data or unmerged branches or repositories, repository visibility or organization settings, and secrets or tokens need him. Progress is reported once a day with the real `neukee scan` output on an answer-key repository.
+- **Work split (ADR-038):** session 1: the merge queue and shared docs; T-020, T-019, T-011, T-012; T-064, T-067, T-068, T-069; T-065; T-040 and T-040b; T-061, T-062, T-063 (Node 26 CI leg and clean `npx`), T-035, T-036; then T-050 and T-051. Session 2: T-021c, T-022, T-023, T-066, T-005e, T-032b and parser-area fixes. T-022, T-023 and T-066 wait for T-019, which waits for T-064: session 1 builds those two first, and session 2 starts with T-021c, T-005e and T-032b. A queue that empties takes the next unclaimed task from the other list and logs it here.
+- **`main` is at `3027190`:** MVP 23 of 51 launch tasks done. Merged since 2026-12-12: #37 (T-016), #45 (T-021b), #50 (T-032, JSON and SARIF; T-032 is done when T-032b merges), #51 (seven of nine audit advisories), and the docs PRs #47 to #49. A fresh build of `main` scanned `muxinc/guestbook` (answer-key row 11) at its pre-upgrade commit in 0.3 s: the `.nvmrc` against `engines.node` disagreement and the below-target finding, one syntax-error diagnostic.
+- **Open PRs:** #55 (T-020 part 1, parser PR; Sonnet `PASS (reviewed 28e13d7)`; Windows CI red: the T-005e race on one job and a test of mine on the other, being fixed), #40 (the `/next` skill; CodeRabbit asked for three real fixes, a patch is drafted), #52 (actions group), #53 (oxc-parser 0.162.0, needs the depth measurement and an Opus PASS), #56 (dev-tools group). The mutation-fix branch `t-038-nightly-mutation` (two local commits, not mine) has no PR yet.
 - **Exact next step, in order:**
-  1. **#48** (this PR): the reviewer's findings are fixed; get Sonnet's re-check of the head, mark it ready, merge.
-  2. **#49**, then **#40** (merge `main` in, drop the checkpoint hunk, quote the reviewer), then **#47** (resolve the `docs/TASKS.md` conflict, docs only).
-  3. **#50** (T-032): merge only if the head is still `97ba3a4` and CI is green; then tell Sreeram, and session 2 builds the `skipped` follow-up (a parser PR).
-  4. **#51**, then **#55** (T-020 part 1).
-  5. **T-020 part 2** (`allowBuilds`; pnpm's docs were read on 2026-12-17: https://pnpm.io/settings/build and https://pnpm.io/10.x/settings), then the Next.js rules (T-019, T-022, T-023, which the MVP lacks), T-011, T-012, T-021c. Order question open with Sreeram: fast-track T-019, T-022 and T-023 ahead of T-064 and T-066.
-- **Standing instructions (Sreeram) not in CLAUDE.md:**
-  - At the start of each task, say in one line whether it's foundational (Sreeram uses Opus) or routine (he switches to Sonnet).
+  1. Merge this PR (ADR-038, the `CLAUDE.md` rewrite, T-032b).
+  2. T-064, then T-019 (session 2 waits on them), in parallel with the merge queue: #55 (fix the Windows test), #40 (the three fixes, now approved), #52, #56, #53.
+  3. T-020 part 2 (`allowBuilds`), T-011, T-012, T-067 to T-069, T-065, then the Action and the gate checks.
+- **Standing instructions (Sreeram) not in `CLAUDE.md`:**
+  - At the start of each task, say in one line whether it's foundational (Opus) or routine (Sonnet).
   - Every catalog-entry PR summary gives the official source URL and the single sentence from it that justifies the rule.
-  - Report only overall MVP progress, as launch tasks done out of the launch total (51 from 2026-12-12, T-052 included), never step progress.
-  - Launch has no date (ADR-034): v0.1.0 ships when the launch gate is met. No date-driven cuts; approvals and rules are unchanged.
-  - Anything waiting on Sreeram over 12 hours goes at the top of a message under "BLOCKED ON YOU".
-  - Requested pastes go in the final message of the turn, verbatim.
-  - Claude in the chat works in parallel (Sreeram, 2026-11-27): T-050 prep and research. It doesn't touch `packages/` or open code PRs. **Check it before use.**
-  - Files session 2 avoids: `packages/cli`, `catalog/`, `CLAUDE.md`, `.claude/`, `.github/`, and the root `package.json` and `pnpm-lock.yaml`, unless Sreeram approves it for a task (T-032 touched `packages/cli` and added `ajv`, ADR-036).
-  - **Two Claude Code sessions (Sreeram, 2026-11-27).** Session 1 is the only one that edits `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/REVIEW-QUEUE.md` and `docs/DECISIONS.md`, and the only one that merges. Session 2 puts decisions, questions and follow-ups in its PR description under "For Sreeram"; session 1 records them. (ADR-036: the `skipped` follow-up PR also updates ADR-015's wording.)
-- **Blocked / waiting on Sreeram** (anything over 12 hours goes at the top of the message as "BLOCKED ON YOU"):
-  1. Confirm ADR-037's wording (CodeRabbit gates no merge), and approve the matching `CLAUDE.md` text (REVIEW-QUEUE, 2026-12-17), including the clause that lets T-040b make its one network call.
-  2. The new Dependabot PRs #52 (setup-node 7.2.0 and codeql-action 4.39.6), #53 (oxc-parser 0.162.0, runtime) and #54 (five dev tools): his earlier approvals named #42 to #44.
-  3. Fast-track T-019, T-022 and T-023 for the MVP?
-  4. The two minimatch advisories wait for a Stryker that allows minimatch 11 (decided; nothing to do).
+  - Report progress as launch tasks done out of 51, never step progress; once a day, with the real scan output.
+  - Never stop to wait for Sreeram: if blocked on one task, start another; commit every green step.
+  - Claude in the chat works in parallel on T-050 prep and research; it doesn't touch `packages/`. **Check it before use.**
+  - Session 1 is the only one that edits `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/REVIEW-QUEUE.md` and `docs/DECISIONS.md`, and the only one that merges; session 2 puts decisions and follow-ups in its PR description under "For Sreeram" and session 1 records them.
+- **Blocked / waiting on Sreeram:** nothing. The two minimatch advisories wait for a Stryker that allows minimatch 11.
 - **Next dated checkpoint:** none. The launch gate replaces the dates (ADR-034). 28 launch tasks remain of 51.
 
 ## Dated checkpoints
@@ -119,6 +104,12 @@ One row per finished task. Size: S (under 1 session), M (1–2 sessions), L (3+)
 ## Daily log
 
 Sreeram's notes and each session's summary. Newest first.
+
+### 2026-12-20 · The full-speed build order (ADR-038)
+
+- **Decision (Sreeram):** build the whole launch scope as fast as possible with two sessions and standing approvals (ADR-038). `CLAUDE.md` "Merging" and "Rules" are rewritten to match: CodeRabbit is requested on every PR and never waited for more than 1 hour, the reviewer's PASS on the head and green CI merge a PR, two tasks may build at once, and only five things need him.
+- **Merged since Dec 17:** #51 (cross-spawn 7.1.2 and qs 6.16.1 under Stryker). #50, #49, #48 and #47 merged on Dec 17.
+- **Real run:** a fresh worktree of `main` (`89c15db`), `pnpm install --frozen-lockfile`, `pnpm build`, then `neukee scan` on `muxinc/guestbook` at `883362d`: two warnings (the `.nvmrc` 24 against `engines.node` 22.x disagreement, and the below-target finding) and one syntax-error diagnostic in `resources/js/ssr.tsx` (the source has an assignment to a generic instantiation that TypeScript itself rejects), 244 files, 0.3 s.
 
 ### 2026-12-17 · The first run on real repositories; CodeRabbit is advisory
 
