@@ -85,13 +85,13 @@ describe("sarifLog", () => {
   });
 
   it("puts the fix in the rule's help, on its own paragraph, and nothing when there is none", () => {
-    const withFix = entries.find((entry) => entry.fix !== undefined);
-    if (withFix === undefined) throw new Error("The catalog has no entry with a fix.");
-    const help = (list: readonly CatalogEntry[]) =>
-      sarifLog(report(), list).runs[0].tool.driver.rules[0]?.help.text ?? "";
-    expect(help([withFix]).endsWith(`\n\nFix: ${withFix.fix}`)).toBe(true);
-    const { fix: _fix, ...bare } = withFix;
-    expect(help([bare])).not.toContain("Fix:");
+    const entry = firstEntry();
+    const help = (list: readonly CatalogEntry[], over: Partial<ScanReport> = {}) =>
+      sarifLog(report(over), list).runs[0].tool.driver.rules[0]?.help.text ?? "";
+    expect(help([entry]).endsWith(`\n\nFix: ${entry.fix}`)).toBe(true);
+    // Every entry has a fix (ADR-035), but a rule built from a finding that has none says nothing.
+    const { fix: _fix, ...bare } = finding();
+    expect(help([], { findings: [bare] })).not.toContain("Fix:");
   });
 
   it("points each result at its rule and takes the level from the finding, not the rule", () => {
