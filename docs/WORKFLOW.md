@@ -5,7 +5,7 @@
 | What                         | Where                                                                                                                                                               |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Building                     | VS Code with the Claude Code extension, in this repository                                                                                                          |
-| Code, reviews, CI, releases  | GitHub, public from day one (ADR-005); CodeRabbit reviews every PR                                                                                                  |
+| Code, reviews, CI, releases  | GitHub, public from day one (ADR-005); CodeRabbit reviews parser code and security-sensitive PRs on request (ADR-041)                                               |
 | The CLI package              | npm (published with provenance from GitHub Actions)                                                                                                                 |
 | The GitHub Action            | At launch: the packaged Action (`packages/action`: job summary, pull-request comment, SARIF upload; ADR-035)                                                        |
 | Marketing site and docs      | A **separate** repository (Astro or Next.js) on Cloudflare Pages, or Vercel Pro. Vercel's free Hobby plan is non-commercial only. The product itself has no server. |
@@ -20,8 +20,8 @@ This is different from a web app: there is no backend, database or hosting for t
 1. Open the repo in VS Code and start Claude Code.
 2. Type `/status` to see where things stand and what is next.
 3. Type `/next`. Claude picks the next task from `docs/TASKS.md`, restates what "done" means, writes the tests first, builds, runs `pnpm verify`, asks the reviewer subagent to check its work, fixes what the review finds, updates the docs and commits on a task branch.
-4. Claude then handles the GitHub side: it runs `pnpm check:all`, pushes the task branch, opens the pull request with `gh pr create --fill`, comments `@coderabbitai review` (needed while the repo has fewer than 10 stars), and watches the checks with `gh pr checks --watch`. It fixes any CI failure and any real CodeRabbit finding, and pushes the fixes.
-5. When CI is green, CodeRabbit has reviewed the latest commit, and every review comment is resolved, Claude asks you to approve merging the PR and deleting its task branch. It doesn't ask for a PR that changes only Markdown docs or code comments, or one you approved in advance (CLAUDE.md, "Merging"). You say yes, and Claude squash-merges and deletes the branch (`gh pr merge --squash --delete-branch`), then switches to `main` and pulls. Apart from those two exceptions, Claude never merges without your yes (ADR-010). Repeat `/next` as many times as your day allows. Fast days do more tasks; slow days do fewer. The order never changes.
+4. Claude then handles the GitHub side: it runs `pnpm check:all`, pushes the task branch, opens the pull request with `gh pr create --fill`, asks the reviewer agent to review the head, and asks CodeRabbit for a second review only where `CLAUDE.md` "Merging" says it is worth it (ADR-041). It watches the required checks with `gh pr checks --required --watch`.
+5. When the required checks are green and the reviewer's PASS for the head is quoted in the PR, Claude merges the PR and deletes its task branch under the standing approvals of ADR-038. It stops and asks you only for the five things listed in `docs/BRIEF.md` §8.
 6. End the session with `/wrap`. Next time, `/status` picks up exactly there.
 
 **Claude cannot finish a turn with a failing gate:** a stop hook runs typecheck, lint and tests whenever files have changed, and sends failures back to Claude to fix.

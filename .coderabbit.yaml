@@ -1,10 +1,11 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
-# CodeRabbit is opt-in and never blocks a merge (ADR-040): comment "@coderabbitai review" on a
-# pull request when a second independent review is worth it (see CLAUDE.md, "CodeRabbit").
+# CodeRabbit is opt-in and never blocks a merge (ADR-041): comment "@coderabbitai review" on a
+# pull request when a second independent review is worth it (CLAUDE.md, "Merging").
 language: en-US
 reviews:
   profile: assertive
-  request_changes_workflow: false
+  auto_approvals:
+    enabled: false
   auto_review:
     enabled: false
     drafts: false

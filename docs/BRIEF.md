@@ -173,7 +173,7 @@ A task is done only when all of these hold:
 - The reviewer subagent returns PASS.
 - The docs are updated and the work is committed on a task branch.
 
-CI adds a Linux and Windows × Node 22 and 24 matrix, Knip (unused code), publint and Are the Types Wrong (package correctness), nightly Stryker mutation testing, CodeQL, OpenSSF Scorecard, and CodeRabbit review on every PR.
+CI adds a Linux and Windows × Node 22 and 24 matrix, Knip (unused code), publint and Are the Types Wrong (package correctness), nightly Stryker mutation testing, CodeQL, OpenSSF Scorecard, and CodeRabbit review where it is worth it (ADR-041).
 
 Tests are never weakened, skipped or deleted to make something pass. A stop hook blocks Claude from finishing a turn while the gate fails.
 

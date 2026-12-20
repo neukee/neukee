@@ -222,7 +222,7 @@ Around it (ADR-007), because AI writes both the code and the tests:
 
 - `pnpm check:all` adds **Knip** (unused files, exports, dependencies) and `pack:check` (**publint** and **Are the Types Wrong**). CI runs both in the `quality` job.
 - **Stryker** mutation testing runs nightly; the score must reach 80% on core and scanner (T-038).
-- **CodeRabbit** reviews every PR with the rules in `.coderabbit.yaml`; **CodeQL** and **OpenSSF Scorecard** run on GitHub; **Dependabot** keeps SHA-pinned Actions and dev tools current.
+- **CodeRabbit** gives a second review of parser code and other security-sensitive changes, when asked, with the rules in `.coderabbit.yaml` (ADR-041); **CodeQL** and **OpenSSF Scorecard** run on GitHub; **Dependabot** keeps SHA-pinned Actions and dev tools current.
 - From T-037, a nightly **corpus job** scans 100+ pinned public repos and fails on any crash or unexpected output change.
 
 **How we avoid breaking old work (regression strategy):**
