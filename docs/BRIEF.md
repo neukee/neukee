@@ -114,17 +114,20 @@ After April (v1, only once pilots prove the catch rate): auto-merge policy, pg a
 
 **Launch gate replaces dates (Sreeram, 2026-12-11, ADR-034):** v0.1.0 ships when it meets the quality gate, not on a date. The Dec 14 and Dec 15 rows above and the paragraph before this one are history. The rows after launch count from launch (Sreeram, 2026-12-11): Dec 15 plus whole weeks was +2, +7, +11, +15 and +19 weeks. The company goal for April 30, 2027 is tied to Node 22's end of life and keeps its date.
 
-## 8. When Claude must stop and ask Sreeram
+## 8. When Claude must stop and ask Sreeram (ADR-038)
 
-- Anything irreversible or public: publishing, releases, posts, licenses, open-sourcing, renaming.
-- Money: spending, prices quoted to a real person, contracts.
-- Messages to real people: Claude drafts them; Sreeram sends.
-- Accounts, secrets, tokens, permissions.
-- Changes to core types, the report schema, CI or release workflows, or Action permissions.
-- Deleting anything outside the current task; merging a PR (except a PR that changes only Markdown docs or code comments, or one Sreeram approved in advance; CLAUDE.md, "Merging"); pushing to `main`; force-anything. (Pushing a task branch and running its PR through CI and CodeRabbit is routine, ADR-010.)
-- Any checkpoint date at risk by more than 3 days. Say so the same day, with options.
+Only these:
 
-Everything else, Claude does without asking and reports afterwards.
+- Publishing to npm or creating a release.
+- Force-pushing or rewriting `main`.
+- Deleting data, branches with unmerged work, or repositories.
+- Repository visibility or organization settings.
+- Anything involving secrets or tokens (the job's own `GITHUB_TOKEN` in T-040b is approved).
+- `CLAUDE.md` or `.claude/` edits beyond those ADR-038 approves.
+
+Outside the build, as before: money, prices quoted to a real person, contracts, licenses, renaming, and posts or messages to real people. Claude drafts them; Sreeram decides and sends.
+
+Everything else, Claude does under the standing approvals of ADR-038 and reports afterwards: merging pull requests, core types and the report schema, CLI behavior, CI and workflows, Action permissions at least privilege, dependencies (an ADR entry first, an exact pin).
 
 ## 9. How every session runs
 
