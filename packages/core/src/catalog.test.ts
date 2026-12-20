@@ -74,10 +74,12 @@ describe("loadCatalog: valid entries", () => {
     expect(one(VALID)).toEqual({ entries: [EXPECTED], errors: [] });
   });
 
-  it("accepts an entry without the optional fix", () => {
+  // ADR-035: every finding says what to do, so every entry has a fix. This replaces the test that
+  // pinned the fix as optional.
+  it("rejects an entry without a fix", () => {
     const { entries, errors } = one(VALID.replace("fix: Await the call.\n", ""));
-    expect(errors).toEqual([]);
-    expect(entries[0]).not.toHaveProperty("fix");
+    expect(entries).toEqual([]);
+    expect(errors).toEqual([{ file: at, message: `${at} is missing required field "fix".` }]);
   });
 
   // ADR-020: a rule not tied to a release (runtime/*) has no version gate.

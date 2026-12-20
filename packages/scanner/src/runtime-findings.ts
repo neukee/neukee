@@ -34,7 +34,7 @@ export function runtimeFindings(input: {
       severity: severity ?? rule.severity,
       title: rule.title,
       message: `${detail}. ${rule.message}`,
-      ...(rule.fix === undefined ? {} : { fix: rule.fix }),
+      fix: rule.fix,
       sourceUrl: rule.sourceUrl,
       locations,
       // The finding's own target is the plain Target: `source` belongs to the report's list.
