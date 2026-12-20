@@ -1,12 +1,13 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
-# CodeRabbit reviews every pull request. Repos with fewer than 10 stars need a manual
-# trigger: comment "@coderabbitai review" on the PR.
+# CodeRabbit is opt-in and never blocks a merge (ADR-041): comment "@coderabbitai review" on a
+# pull request when a second independent review is worth it (CLAUDE.md, "Merging").
 language: en-US
 reviews:
   profile: assertive
-  request_changes_workflow: true
+  auto_approvals:
+    enabled: false
   auto_review:
-    enabled: true
+    enabled: false
     drafts: false
   path_instructions:
     - path: "**/*"
