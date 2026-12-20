@@ -249,7 +249,7 @@ Guardrails (Sreeram, 2026-11-23):
 
 ### T-064 · Every finding says why, its source and the next step
 
-- Status: todo (launch gate item 7; ADR-035)
+- Status: done (PR #58, `b48976f`, 2026-12-21; Sonnet `PASS (reviewed ff93ce04a3acef438a301e3469e921932f4893b9)`; 22 tests, three hand mutations caught). The contract test lists every catalog entry in EVIDENCE or PENDING: the next rule must add its row.
 - Depends on: T-003, T-033
 - Human review: no
 - Build: routine (Sonnet). The catalog loader requires `fix`. Every renderer (terminal, markdown, and SARIF's rule `help`) shows the message, the fix and the source for every finding.

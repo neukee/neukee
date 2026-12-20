@@ -4,6 +4,14 @@ One entry per decision that changes architecture, dependencies, schemas, targets
 
 ---
 
+## ADR-040 · CodeRabbit is opt-in and gates nothing (2026-12-21, Sreeram)
+
+- **Context:** waiting on CodeRabbit cost days on #45 and again on #57, where an automatic review held a docs PR in "changes requested" until its threads were resolved and it had re-read them. Sreeram (2026-12-21): "we can not wait and waste time so much on CodeRabbit, how about we use CodeRabbit only when it is absolutely necessary and improves the product without affecting its quality for using it less."
+- **Decision:** CodeRabbit is a second opinion, requested only when it is worth its cost: parser code and new file readers, security-sensitive changes (Action permissions, CI and workflows, the child process), or a large diff. Not for docs, comments, dependency bumps or test-only changes. It is never waited for and gates no merge. The quality gates are unchanged and carry the weight: green CI, the reviewer agent's PASS on the head (Opus for parser code, hostile-input readers and matching logic), the four-line check, the evidence and mutation notes of ADR-039.
+- **Configuration (a review-tool setting, approved by the same message):** `.coderabbit.yaml` sets `request_changes_workflow: false` (its reviews stop blocking a PR) and `auto_review.enabled: false` (it runs only when asked). A stale "changes requested" review left by the old setting is dismissed once its findings are fixed or logged, with the reason in the dismissal.
+- **Supersedes:** ADR-038's "request on every PR, never wait more than 1 hour" (requesting is now the exception, not the rule).
+- **Consequences:** `CLAUDE.md` "Merging" and step 8, and the `/next` skill's steps 10 and 11, say so; fewer reviews also means fewer tokens spent and less review noise on small PRs. The reviewer agent is now the only review on every PR, so its findings are not optional.
+
 ## ADR-039 · Speed without mistakes: sixteen rules for two sessions building in parallel (2026-12-20, Sreeram)
 
 - **Context:** with two AI sessions building in parallel at full speed (ADR-038), the danger is not slowness but mistakes that compound silently. Sreeram's CTO directive of 2026-12-20 names the known failure modes of fast AI-built code and a rule against each. It applies on top of ADR-038 and was sent as "ADR-037"; that number was taken, so it is ADR-039.
