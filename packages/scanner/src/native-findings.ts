@@ -1,5 +1,6 @@
 import type { CatalogEntry, Diagnostic, Finding, ReportTarget } from "@neukee/core";
 import type { LockfileRead } from "./lockfile.js";
+import { own } from "./own-string.js";
 
 /**
  * Native-addon findings (T-020, docs/SPEC-SCANNER.md §2.3, ADR-013): the lockfile flags a
@@ -12,11 +13,11 @@ export const NATIVE_RULE_IDS = ["native/install-script"] as const;
 
 // pnpm lockfile 9 documents no install-script flag. Saying so beats a clean result that isn't one.
 const NO_FLAG =
-  "This lockfile's format records no install-script flag, so the scan can't tell which dependencies build native code. A package that happens to be flagged is still reported; for the rest, check your native dependencies by hand before upgrading Node.js.";
+  "This lockfile's format records no install-script flag, so the scan can't tell which dependencies run an install script. A package that happens to be flagged is still reported; for the rest, check your native dependencies by hand before upgrading Node.js.";
 
 // A hostile lockfile can flag every one of hundreds of thousands of packages, and a hostile
 // repository can spread them over thousands of small lockfiles. So the whole scan lists at most
-// this many; each lockfile counts what it couldn't list in one diagnostic (ADR-029).
+// this many; each lockfile counts what it couldn't list in one diagnostic (ADR-032).
 export const MAX_NATIVE_FINDINGS = 500;
 
 export function nativeFindings(input: {
@@ -45,7 +46,10 @@ export function nativeFindings(input: {
       ruleId: rule.id,
       severity: rule.severity,
       title: rule.title,
-      message: `${locked.name}@${locked.version} is flagged by the lockfile as running an install script. ${rule.message}`,
+      // The name and version were cut out of the lockfile's text: copy them (own-string.ts).
+      message: own(
+        `${locked.name}@${locked.version} is flagged by the lockfile as running an install script. ${rule.message}`,
+      ),
       ...(rule.fix === undefined ? {} : { fix: rule.fix }),
       sourceUrl: rule.sourceUrl,
       locations: [{ file: path, line: locked.line }],

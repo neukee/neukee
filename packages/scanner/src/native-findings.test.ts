@@ -40,7 +40,7 @@ function nativeFindings(root: string, targets: ReportTarget[] = [NODE_24]) {
 }
 
 const NO_FLAG =
-  "This lockfile's format records no install-script flag, so the scan can't tell which dependencies build native code. A package that happens to be flagged is still reported; for the rest, check your native dependencies by hand before upgrading Node.js.";
+  "This lockfile's format records no install-script flag, so the scan can't tell which dependencies run an install script. A package that happens to be flagged is still reported; for the rest, check your native dependencies by hand before upgrading Node.js.";
 const pnpm9WithFlag = [
   "lockfileVersion: '9.0'",
   "importers:",
