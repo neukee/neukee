@@ -67,6 +67,22 @@ export function renderTerminal(
   return `${lines.join("\n")}\n`;
 }
 
+/**
+ * The report itself (SPEC-SCANNER §3 json). Characters that are invisible or reorder text are
+ * written as `\uXXXX` escapes, which read back as the same string, so the text is safe to look at
+ * in a terminal and the value is unchanged. (`JSON.stringify` already escapes the C0 controls and
+ * lone surrogates; the pretty-printing newlines are not in the set.)
+ */
+export function renderJson(report: ScanReport): string {
+  const text = JSON.stringify(report, null, 2).replace(JSON_HIDDEN, (ch) =>
+    Array.from(
+      { length: ch.length },
+      (_, i) => `\\u${ch.charCodeAt(i).toString(16).padStart(4, "0")}`,
+    ).join(""),
+  );
+  return `${text}\n`;
+}
+
 export function renderMarkdown(report: ScanReport): string {
   const lines = [
     "# Neukee scan report",
@@ -184,11 +200,15 @@ function exitReason(blocking: number, failOn: FailOn): string {
 // character class.
 const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}]/gu;
 
+// HIDDEN, minus the C0 controls that JSON.stringify escapes itself (and the newlines it writes).
+const JSON_HIDDEN =
+  /[\u007f-\u009f\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}]/gu;
+
 /**
  * One line of safe text: line breaks and tabs become spaces, and every hidden character becomes a
  * visible `\u{…}` escape.
  */
-function clean(text: string): string {
+export function clean(text: string): string {
   return text.replace(HIDDEN, (ch) =>
     ch === "\n" || ch === "\r" || ch === "\t"
       ? " "
