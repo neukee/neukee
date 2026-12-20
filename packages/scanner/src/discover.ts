@@ -43,6 +43,8 @@ const LOCKFILE_OVER_CAP =
 const PACKAGE_JSON_OVER_CAP =
   "This package.json is larger than 1 MiB, so it was not read: its Node.js version (engines.node, volta.node) and dependency ranges were not checked.";
 const INVALID_PATH = "Skipped a path invalid for report output.";
+const UNSAFE_FILE =
+  "Skipped a file that changed during the scan or is not safely inside the scan root.";
 const TOO_COSTLY =
   "Checking this path against .gitignore rules ran out of its work budget, so it was scanned.";
 const OUT_OF_BUDGET =
@@ -223,6 +225,7 @@ function* walk(
     } else {
       yield { type: "skipped" };
       if (result.kind === "failed") yield warning("Could not read file.", path);
+      else if (result.kind === "unsafe") yield warning(UNSAFE_FILE, path);
       // A skipped lockfile or package.json hides dependencies and engines.node, so say so (other
       // files are just counted).
       else if (result.kind === "too-large" && isLockfile) yield warning(LOCKFILE_OVER_CAP, path);
@@ -262,18 +265,21 @@ function readFileOnce(root: string, absolutePath: string, maxBytes: number): Rea
       if (before.isSymbolicLink() || !before.isFile()) return { kind: "unsafe" };
     }
     descriptor = openSync(absolutePath, OPEN_FLAGS);
-    const opened = fstatSync(descriptor);
+    // Bigints, not Numbers: a Windows file index is 64 bits and a Number keeps 53, so two files
+    // whose indexes differ in the low bits compared equal and the file behind a swapped folder
+    // passed for the one asked for (T-005e, ADR-015).
+    const opened = fstatSync(descriptor, { bigint: true });
     if (!opened.isFile()) return { kind: "unsafe" };
     // O_NOFOLLOW only covers the last path component: a parent folder swapped for a link after
     // the walk checked it would still be followed. So the open file must still be the one at this
     // path, and the path must still resolve inside the root.
-    const current = statSync(absolutePath);
+    const current = statSync(absolutePath, { bigint: true });
     if (opened.dev !== current.dev || opened.ino !== current.ino) return { kind: "unsafe" };
     if (!isWithin(root, realpathSync(absolutePath))) return { kind: "unsafe" };
     // After those checks, so the size of a file outside the root never decides the result (a
     // "too large" warning is visible). Still before the buffer is allocated.
-    if (opened.size > maxBytes) return { kind: "too-large" };
-    const buffer = Buffer.alloc(opened.size);
+    if (opened.size > BigInt(maxBytes)) return { kind: "too-large" };
+    const buffer = Buffer.alloc(Number(opened.size));
     let bytesRead = 0;
     while (bytesRead < buffer.length) {
       const count = readSync(descriptor, buffer, bytesRead, buffer.length - bytesRead, bytesRead);
