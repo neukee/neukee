@@ -43,6 +43,7 @@ export interface Finding {
   severity: Severity;
   title: string;
   message: string;
+  /** Optional in a report on purpose (a consumer or an older report may lack it), though every catalog entry has one (ADR-035). */
   fix?: string;
   /** Official release note or migration guide. */
   sourceUrl: string;
