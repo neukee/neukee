@@ -510,20 +510,18 @@ describe("runtime findings in general", () => {
     expect(findingsIn("fixtures/rules/runtime-end-of-life/negative")).toEqual([]);
   });
 
-  it("skips a rule whose catalog entry is missing, and leaves out a fix the entry doesn't have", () => {
-    const withoutFix = entries
-      .filter((e) => e.id !== "runtime/end-of-life")
-      .map((e) => (e.id === "runtime/below-target" ? { ...e, fix: undefined } : e))
-      .map(({ fix, ...rest }) => (fix === undefined ? rest : { ...rest, fix }));
+  // The second half of this test, "leaves out a fix the entry doesn't have", is gone: an entry
+  // always has a fix now (ADR-035), so a finding always carries it (finding-contract.test.ts).
+  it("skips a rule whose catalog entry is missing", () => {
     const findings = runtimeFindings({
       declarations: [pin(".nvmrc", v("18"))],
       packageDirs: [""],
       targets: [NODE_24],
-      entries: withoutFix,
+      entries: entries.filter((e) => e.id !== "runtime/end-of-life"),
       scannedAt: SCANNED_AT,
     });
     expect(findings.map((f) => f.ruleId)).toEqual(["runtime/below-target"]);
-    expect(findings[0]).not.toHaveProperty("fix");
+    expect(findings[0]?.fix).toEqual(expect.any(String));
   });
 
   it("gives the same findings in the same order for the same input", () => {

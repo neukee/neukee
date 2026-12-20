@@ -180,7 +180,7 @@ message: >-
   cookies(), headers() and draftMode(), params (in layouts, pages, route handlers, default.js and
   metadata image routes) and searchParams (in pages) can only be accessed asynchronously.
   Next.js 15 kept temporary synchronous compatibility; Next.js 16 removes it.
-fix: >-
+fix: >- # required (ADR-035): every finding says its next step
   Run `npx @next/codemod@canary next-async-request-api .`, then resolve the codemod's error
   comments and `UnsafeUnwrapped` casts. In synchronous Client Components, use React's `use` where
   appropriate.
