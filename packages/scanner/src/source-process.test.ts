@@ -48,7 +48,7 @@ const NOT_STARTED: Diagnostic = {
 
 function check(
   files: SourceFile[],
-  options: { limits?: Limits; entry?: string } = {},
+  options: { limits?: Limits; entry?: string; totalMs?: number } = {},
 ): Diagnostic[] {
   const checker = sourceChecker(options);
   for (const file of files) checker.add(file);
@@ -446,6 +446,88 @@ describe("sourceChecker, with a child that misbehaves", { timeout: 60_000 }, () 
           "Stopped checking source files after 25 files ended the parser process, so the files after them were not checked.",
       },
     ]);
+  });
+});
+
+// The total time for all the files (T-021c): each file and each batch have their own
+// limits, but many files that each stay under them can still add up to far too long.
+const outOfTime = (seconds: number, notChecked: number): Diagnostic => ({
+  level: "error",
+  message: `Checking source files used up the total time this scan allows for it (${seconds} s). Source files not checked: ${notChecked}, so findings in them are missing.`,
+});
+
+describe("sourceChecker, with a total time budget", { timeout: 60_000 }, () => {
+  it("starts no child once there is no time left, and counts the files it didn't check", () => {
+    const files = [good("a.ts"), broken("b.ts"), { path: "notes.txt", content: "x" }, good("c.js")];
+    // The child named here does not exist: a child that can't be started has a diagnostic of its
+    // own, so seeing the budget's means no child was tried.
+    const entry = stub("does-not-exist.mjs");
+    expect(check(files, { entry, totalMs: 0 })).toEqual([outOfTime(0, 3)]);
+  });
+
+  it("says nothing when the time ran out after the child had answered for every file", () => {
+    // The kill comes with nothing left to check: "files not checked: 0" would be a false alarm.
+    const files = [good("a.ts"), broken("b.ts"), good("c.js")];
+    const started = Date.now();
+    const diagnostics = check(files, { entry: stub("answered-then-hang.mjs"), totalMs: 1000 });
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(diagnostics).toEqual([]);
+  });
+
+  it("counts the file whose arrival filled a batch, when that is what ran the time out", () => {
+    // About 500 KB each, so the 34th doesn't fit under 16 MiB and sends the first 33 to a child.
+    const comment = `/*${"x".repeat(500_000)}*/`;
+    const files = Array.from({ length: 40 }, (_, i) => ({ path: `src/${i}.ts`, content: comment }));
+    const entry = stub("does-not-exist.mjs");
+    expect(check(files, { entry, totalMs: 0 })).toEqual([outOfTime(0, 40)]);
+  });
+
+  it("stops a child that is still working when the time is up, and keeps what it had answered", () => {
+    const files = Array.from({ length: 30 }, (_, i) => good(`src/${i}.ts`));
+    const started = Date.now();
+    const diagnostics = check(files, { entry: stub("slow-answers.mjs"), totalMs: 2000 });
+    expect(Date.now() - started).toBeLessThan(10_000);
+    // At 200 ms a file it gets through some, and not all, in two seconds.
+    const last = diagnostics.at(-1);
+    const answered = diagnostics.length - 1;
+    expect(answered).toBeGreaterThan(0);
+    expect(answered).toBeLessThan(30);
+    expect(diagnostics.slice(0, answered).every((d) => d.message === "answered")).toBe(true);
+    // Every file is either answered for or counted as not checked.
+    expect(last).toEqual(outOfTime(2, 30 - answered));
+  });
+
+  it("adds up the time of every batch, and a child that can't be ready in time is out of time, not broken", () => {
+    // 1,000 files to a batch; each child takes a second to be ready. The first fits in 1.5 s, the
+    // second has about 0.4 s left and can't, so it and the 100 files after it are not checked.
+    const files = Array.from({ length: 2100 }, (_, i) => good(`src/${i}.ts`));
+    expect(check(files, { entry: stub("slow-start.mjs"), totalMs: 1500 })).toEqual([
+      outOfTime(1.5, 1100),
+    ]);
+  });
+
+  it("stops many slow files at the budget, says how many it left, and tells nothing of them", () => {
+    // Each file is about a second of work on an idle machine, and on a busy one it can reach the
+    // limit for one file (that file then has its own diagnostic, which the count below allows for).
+    // Forty of them take far more than five seconds on any machine, so the budget is what stops.
+    const files = Array.from({ length: 40 }, (_, i) => ({
+      path: `src/slow${i}.mjs`,
+      content: SLOW,
+    }));
+    const diagnostics = check(files, { totalMs: 5000 });
+    const last = diagnostics.at(-1);
+    const count = Number(/Source files not checked: (\d+),/.exec(last?.message ?? "")?.[1]);
+    expect(count).toBeGreaterThan(0);
+    expect(count).toBeLessThan(40);
+    expect(last).toEqual(outOfTime(5, count));
+    // The files that were checked each said what was wrong with them; the rest said nothing.
+    expect(diagnostics).toHaveLength(40 - count + 1);
+    expect(JSON.stringify(last)).not.toMatch(/<!--|slow|src\//);
+  });
+
+  it("leaves an ordinary repository alone, whatever its size", () => {
+    const files = Array.from({ length: 2100 }, (_, i) => good(`src/${i}.ts`));
+    expect(check(files)).toEqual([]);
   });
 });
 
