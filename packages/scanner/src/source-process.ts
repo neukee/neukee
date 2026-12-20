@@ -44,11 +44,13 @@ const MAX_BATCH_BYTES = 16 * 1024 * 1024;
 const MAX_FAILURES = 25;
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 /**
- * The time all the children together may take in one scan (T-021c, ADR-038). A file is limited to
- * `fileMs` and a batch to what its files may take, but a repository of many files that each stay
- * under those, such as 700 KB of `<!--` lines at 1.9 s a file, is not. The same 9,305 files that
- * took 5.1 s unloaded took 8.5 s on a busy machine, so 100,000 files, more source than almost any
- * repository holds, would take 55 to 92 s. Five minutes is more than three times the larger.
+ * The time all the children together may take in one scan (T-021c). A file is limited to `fileMs`
+ * and a batch to what its files may take, but a repository of many files that each stay under
+ * those, such as 700 KB of `<!--` lines at 1.9 s a file, is not. ADR-028 measured 9,305 files
+ * (51.2 MB) at 5.2 s; 9,305 files (49.1 MB) of this repository's dependencies took 8.5 s on a busy
+ * machine. At those rates 100,000 files, more source than almost any repository holds, take 56 to
+ * 91 s. Five minutes is more than three times the larger. Because the budget is also what ends a
+ * running child, it replaces the batch backstop below for every batch of about 150 files or more.
  */
 const TOTAL_MS = 300_000;
 /** On top of the limit for each file, for starting the child and loading the parser. */
@@ -147,7 +149,8 @@ export function sourceChecker(
     },
     finish() {
       if (!stopped) flush();
-      if (outOfTime) diagnostics.push(outOfTimeDiagnostic(totalMs, notChecked));
+      // A kill that came after the last answer leaves nothing unchecked, and nothing to report.
+      if (outOfTime && notChecked > 0) diagnostics.push(outOfTimeDiagnostic(totalMs, notChecked));
       return diagnostics;
     },
   };
